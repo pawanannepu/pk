@@ -29,7 +29,7 @@ export const ReadFileInput = z.object({
 		.string()
 		.min(1)
 		.describe(
-			"The file to read. Relative paths start at the project root. Must be inside the project.",
+			"The file to read. Relative paths start at the project root. Paths outside the project ask the user first.",
 		),
 	offset: z
 		.number()
@@ -191,12 +191,14 @@ export const readFileTool = defineTool<ReadFileInput>({
 	description:
 		"Read a text file in the project. Returns its lines numbered from 1, at most 2000 lines per call; use offset and limit to read a long file in parts.",
 	input: ReadFileInput,
+	target: (input) => ({ type: "path", path: input.path }),
 	async run(input, ctx) {
 		const scoped = await resolveInProject(
 			input.path,
 			ctx.projectRoot,
 			ctx.fs,
 			NAME,
+			{ allowOutside: true },
 		);
 		const { real, display } = scoped;
 		if (!scoped.exists) {

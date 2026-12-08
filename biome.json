@@ -13,7 +13,8 @@
 			"!!.claude",
 			"!!docs",
 			"!!skills-lock.json",
-			"!!schemas"
+			"!!schemas",
+			"!!packages/bench/tasks"
 		]
 	},
 	"formatter": {

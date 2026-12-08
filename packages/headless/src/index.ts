@@ -1,8 +1,21 @@
 /**
- * @pk/headless: The pk -p runner and its text and JSON output contract.
- *
- * Stub created by the scaffold (#1, spec 0001). The runner arrives with #26.
- * See docs/specs/0001-stack-architecture/index.md, "Module map", for what this
- * package may depend on.
+ * @pk/headless: the `pk -p` runner and its text and JSON output (spec 0025). Answers every permission
+ * request with a deny and a note, folds the event stream into a `HeadlessResult`, and never waits on
+ * a person.
  */
-export {};
+
+/** The runner, its pure fold, the formatters and the exit code per status. */
+export {
+	emptyFold,
+	foldHeadless,
+	HEADLESS_DENY_NOTE,
+	HEADLESS_EXIT,
+	type HeadlessFold,
+	type HeadlessRunInput,
+	type HeadlessSession,
+	type HeadlessTimer,
+	headlessJson,
+	headlessResult,
+	headlessText,
+	runHeadless,
+} from "./run.ts";

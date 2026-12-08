@@ -2,12 +2,14 @@
  * Helpers for this package's tests: a session on the scripted fake provider, an in memory file
  * system, and an event reader. Not exported from `index.ts`; imported only by `*.test.ts` files.
  */
+
 import { createIdFactory, silentLogger } from "@pk/env";
-import type { StartNotice } from "@pk/permissions";
+import type { CompiledRules, StartNotice } from "@pk/permissions";
 import {
 	createFakeProvider,
 	DEFAULT_RETRY_POLICY,
 	type FakeProvider,
+	type ModelInfo,
 	type Provider,
 	withRetry,
 } from "@pk/provider";
@@ -18,10 +20,12 @@ import {
 	type JsonObject,
 	type PermissionMode,
 	type ProviderStreamEvent,
+	type TodoItem,
 	type ToolKind,
 	type ToolName,
 } from "@pk/schema";
 import {
+	createMemoryFileSystem,
 	defineTool,
 	type FileSystem,
 	ReadFileInput,
@@ -29,7 +33,12 @@ import {
 	type Tool,
 	type ToolOutcome,
 } from "@pk/tools";
-import { type AgentSession, createAgentSession } from "./session.ts";
+import type { PromptContext } from "./prompt-context.ts";
+import {
+	type AgentDeps,
+	type AgentSession,
+	createAgentSession,
+} from "./session.ts";
 
 /** The project root the in memory file system serves. */
 export const ROOT = "/project";
@@ -84,41 +93,9 @@ export function textStep(text: string): FakeStep {
 	};
 }
 
-const enoent = (path: string) =>
-	Object.assign(new Error(`ENOENT: ${path}`), { code: "ENOENT" });
-
 /** A file system holding `files` (path relative to `ROOT` → text). Every folder on the way exists. */
 export function memoryFs(files: Readonly<Record<string, string>>): FileSystem {
-	const full = new Map(
-		Object.entries(files).map(([p, text]) => [`${ROOT}/${p}`, text]),
-	);
-	const isDir = (path: string) =>
-		path === "/" ||
-		path === ROOT ||
-		[...full.keys()].some((f) => f.startsWith(`${path}/`));
-	return {
-		realpath: async (path) => {
-			if (full.has(path) || isDir(path)) return path;
-			throw enoent(path);
-		},
-		stat: async (path) => {
-			const text = full.get(path);
-			if (text !== undefined) {
-				return {
-					kind: "file",
-					size: Buffer.byteLength(text),
-					mtimeMs: 1000,
-				};
-			}
-			if (isDir(path)) return { kind: "directory", size: 0, mtimeMs: 1000 };
-			throw enoent(path);
-		},
-		readFile: async (path) => {
-			const text = full.get(path);
-			if (text === undefined) throw enoent(path);
-			return new TextEncoder().encode(text);
-		},
-	};
+	return createMemoryFileSystem(ROOT, files);
 }
 
 /** A test only tool: `run` decides the outcome. Its input is `{ path }`, so `agent` needs no `zod`. */
@@ -163,12 +140,32 @@ export interface HarnessOptions {
 	readonly tools?: readonly Tool[];
 	readonly maxTurns?: number;
 	readonly files?: Readonly<Record<string, string>>;
+	/** A ready file system; wins over `files`. */
+	readonly fs?: FileSystem;
+	/** Compiled permission rules (spec 0009). */
+	readonly rules?: CompiledRules;
+	/** The to do list to start with (spec 0011). */
+	readonly todos?: readonly TodoItem[];
 	readonly maxRetries?: number;
 	/** Replaces the provider the session gets (the fake still records nothing then). */
 	readonly provider?: Provider;
 	readonly mode?: PermissionMode;
 	readonly skipAllAvailable?: boolean;
 	readonly notices?: readonly StartNotice[];
+	/** The prompt context (spec 0015). */
+	readonly context?: PromptContext;
+	/** Facts about the main model (spec 0018). */
+	readonly modelInfo?: ModelInfo;
+	/** The model resolver (spec 0020). */
+	readonly resolveModel?: AgentDeps["resolveModel"];
+	/** The usage callback (spec 0021). */
+	readonly onUsage?: AgentDeps["onUsage"];
+	/** The recording tap (spec 0023). */
+	readonly record?: AgentDeps["record"];
+	/** The hook port (spec 0034). */
+	readonly hooks?: AgentDeps["hooks"];
+	/** Offer the task tool (spec 0037). */
+	readonly subagents?: boolean;
 }
 
 /** A session on the fake provider, with an event reader. */
@@ -221,7 +218,7 @@ export function startSession(
 		provider: options.provider ?? provider,
 		model: { provider: "fake", model: "fake" },
 		tools: options.tools ?? [readFileTool],
-		fs: memoryFs(options.files ?? {}),
+		fs: options.fs ?? memoryFs(options.files ?? {}),
 		projectRoot: ROOT,
 		today: "2026-11-27",
 		maxTurns: options.maxTurns ?? 50,
@@ -231,6 +228,21 @@ export function startSession(
 		mode: options.mode ?? "normal",
 		skipAllAvailable: options.skipAllAvailable ?? false,
 		notices: options.notices ?? [],
+		...(options.rules === undefined ? {} : { rules: options.rules }),
+		...(options.todos === undefined ? {} : { todos: options.todos }),
+		...(options.context === undefined ? {} : { context: options.context }),
+		...(options.modelInfo === undefined
+			? {}
+			: { modelInfo: options.modelInfo }),
+		...(options.resolveModel === undefined
+			? {}
+			: { resolveModel: options.resolveModel }),
+		...(options.onUsage === undefined ? {} : { onUsage: options.onUsage }),
+		...(options.record === undefined ? {} : { record: options.record }),
+		...(options.hooks === undefined ? {} : { hooks: options.hooks }),
+		...(options.subagents === undefined
+			? {}
+			: { subagents: options.subagents }),
 	});
 	const reader = session.events[Symbol.asyncIterator]();
 	const events: AgentEvent[] = [];

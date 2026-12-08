@@ -24,6 +24,11 @@ export interface GlyphSet {
 	readonly reasoning: string;
 	readonly newBelow: string;
 	readonly ellipsis: string;
+	/** Markdown task boxes (spec 0013). */
+	readonly taskOpen: string;
+	readonly taskDone: string;
+	/** One character of a masked secret (spec 0017). */
+	readonly secretDot: string;
 	readonly gaugeFull: string;
 	readonly gaugeEmpty: string;
 	readonly spark: readonly string[];
@@ -52,6 +57,9 @@ export const UNICODE_GLYPHS: GlyphSet = {
 	reasoning: "∿",
 	newBelow: "↓",
 	ellipsis: "…",
+	taskOpen: "☐",
+	taskDone: "☑",
+	secretDot: "•",
 	gaugeFull: "▓",
 	gaugeEmpty: "░",
 	spark: ["▁", "▂", "▃", "▄", "▅", "▆", "▇", "█"],
@@ -80,6 +88,9 @@ export const ASCII_GLYPHS: GlyphSet = {
 	reasoning: "~",
 	newBelow: "v",
 	ellipsis: "...",
+	taskOpen: "[ ]",
+	taskDone: "[x]",
+	secretDot: "*",
 	gaugeFull: "#",
 	gaugeEmpty: ".",
 	spark: [" ", ".", ":", "-", "=", "+", "*", "#"],

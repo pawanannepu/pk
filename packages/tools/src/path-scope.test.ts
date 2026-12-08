@@ -38,6 +38,10 @@ function fakeFs(
 		readFile: async () => {
 			throw new Error("not used");
 		},
+		writeFile: async () => {
+			throw new Error("not used");
+		},
+		readdir: async () => [],
 	};
 }
 
@@ -60,6 +64,7 @@ describe("resolveInProject (spec 0005 AC-12)", () => {
 			real: `${ROOT}/a.txt`,
 			display: "a.txt",
 			exists: true,
+			outside: false,
 		});
 	});
 
@@ -97,7 +102,7 @@ describe("resolveInProject (spec 0005 AC-12)", () => {
 			message = error instanceof Error ? error.message : "";
 		}
 		expect(message).toBe(
-			"/etc/hosts is outside the project (/proj). read_file can only read files inside the project for now.",
+			"/etc/hosts leads outside the project (/proj) through a link, so read_file cannot use it. Use the real path instead.",
 		);
 	});
 
@@ -119,6 +124,7 @@ describe("resolveInProject (spec 0005 AC-12)", () => {
 			real: `${ROOT}/src/new/deep.txt`,
 			display: "src/new/deep.txt",
 			exists: false,
+			outside: false,
 		});
 	});
 
@@ -143,6 +149,7 @@ describe("resolveInProject (spec 0005 AC-12)", () => {
 				real: "/private/tmp/p/a.txt",
 				display: "a.txt",
 				exists: true,
+				outside: false,
 			});
 		}
 	});
@@ -165,5 +172,20 @@ describe("resolveInProject (spec 0005 AC-12)", () => {
 		const scoped = await resolveInProject("~/x", ROOT, fakeFs(FILES), "t");
 		expect(scoped.display).toBe("~/x");
 		expect(scoped.exists).toBe(false);
+	});
+});
+
+describe("resolveInProject with allowOutside (spec 0009 AC-8)", () => {
+	test("a path outside as given is accepted and marked outside", async () => {
+		const fs = fakeFs([...FILES, "/etc/hosts"]);
+		const scoped = await resolveInProject("/etc/hosts", ROOT, fs, "read_file", {
+			allowOutside: true,
+		});
+		expect(scoped).toEqual({
+			real: "/etc/hosts",
+			display: "/etc/hosts",
+			exists: true,
+			outside: true,
+		});
 	});
 });

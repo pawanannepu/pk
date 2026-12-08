@@ -53,8 +53,104 @@ export const PermissionMode = z.enum([
 /** The permission mode. */
 export type PermissionMode = z.infer<typeof PermissionMode>;
 
-/** A permission rule string. Its grammar belongs to #10; here it is any non empty string. */
-const PermissionRules = z.array(z.string().min(1)).readonly();
+/**
+ * Permission rule strings (spec 0009): `tool` or `tool(pattern)`, like `bash(npm test)`,
+ * `bash(git log *)` or `edit_file(src/**)`. `@pk/permissions` parses them; here any non empty string.
+ */
+const perMillion = z.number().min(0).max(10_000);
+
+/** Prices in US dollars per million tokens (spec 0018 AC-5). */
+export const ModelPrices = z.strictObject({
+	input: perMillion,
+	output: perMillion,
+	cacheRead: perMillion.optional(),
+	cacheWrite: perMillion.optional(),
+});
+/** Prices in US dollars per million tokens. */
+export type ModelPrices = z.infer<typeof ModelPrices>;
+
+/** Facts about one model that add to or correct the built in catalog (spec 0018 AC-5). */
+export const ModelOverride = z.strictObject({
+	contextWindow: z.number().int().positive().optional(),
+	maxOutput: z.number().int().positive().optional(),
+	tools: z.boolean().optional(),
+	images: z.boolean().optional(),
+	prices: ModelPrices.optional(),
+});
+/** Facts about one model from settings. */
+export type ModelOverride = z.infer<typeof ModelOverride>;
+
+const PermissionRules = z.array(z.string().min(1)).readonly().meta({
+	description:
+		'Rules written tool or tool(pattern), e.g. "bash(npm test)", "bash(git log *)", "edit_file(src/**)". * matches anything (paths: not /), ** crosses folders.',
+});
+
+/** One hook: a shell command, an optional tool matcher, and a timeout in seconds (spec 0034 AC-1). */
+export const HookCommand = z.strictObject({
+	command: z.string().min(1),
+	matcher: z.string().min(1).optional().meta({
+		description:
+			'Tool names separated by |, with * for any characters, like "bash|write_*". Only for beforeTool and afterTool; none means every tool.',
+	}),
+	timeout: z.number().int().min(1).max(600).optional().meta({
+		description: "Seconds before the hook is stopped. Default 30.",
+	}),
+});
+/** One hook. */
+export type HookCommand = z.infer<typeof HookCommand>;
+
+/** Hooks by event (spec 0034 AC-1). */
+export const Hooks = z.strictObject({
+	beforeTool: z.array(HookCommand).readonly().optional(),
+	afterTool: z.array(HookCommand).readonly().optional(),
+	sessionStart: z.array(HookCommand).readonly().optional(),
+	turnEnd: z.array(HookCommand).readonly().optional(),
+});
+/** Hooks by event. */
+export type Hooks = z.infer<typeof Hooks>;
+
+/** A local MCP server: a command spoken to over stdio (spec 0035 AC-1). */
+export const McpStdioServer = z.strictObject({
+	command: z.string().min(1),
+	args: z.array(z.string()).readonly().optional(),
+	env: z.record(z.string(), z.string()).optional(),
+	cwd: z.string().optional(),
+	disabled: z.boolean().optional(),
+});
+/** A local MCP server. */
+export type McpStdioServer = z.infer<typeof McpStdioServer>;
+
+/** A remote MCP server, spoken to over streamable HTTP (spec 0035 AC-1). */
+export const McpHttpServer = z.strictObject({
+	url: z.url(),
+	headers: z.record(z.string(), z.string()).optional(),
+	disabled: z.boolean().optional(),
+});
+/** A remote MCP server. */
+export type McpHttpServer = z.infer<typeof McpHttpServer>;
+
+/** One MCP server config: stdio or HTTP. */
+export const McpServerConfig = z.union([McpStdioServer, McpHttpServer]);
+/** One MCP server config. */
+export type McpServerConfig = z.infer<typeof McpServerConfig>;
+
+/** Web tool settings (spec 0036 AC-6). */
+export const WebSettings = z.strictObject({
+	search: z
+		.strictObject({
+			provider: z.enum(["duckduckgo", "searxng", "brave"]),
+			/** The SearXNG instance, like `https://searx.example.org`. */
+			url: z.url().optional(),
+			/** Where the Brave API key comes from. */
+			apiKey: z.strictObject({ env: z.string().min(1) }).optional(),
+		})
+		.optional(),
+});
+/** Web tool settings. */
+export type WebSettings = z.infer<typeof WebSettings>;
+
+/** The pattern an MCP server name must match. */
+export const MCP_SERVER_NAME = /^[a-zA-Z0-9_-]{1,32}$/;
 
 /**
  * pk's settings, from `settings.json` in the config folder, `.pk/settings.json`,
@@ -79,6 +175,13 @@ export const Settings = z
 			description:
 				"Provider endpoints and key sources. Only read from your user settings file.",
 		}),
+		models: z
+			.record(z.string().regex(/^[a-z0-9][a-z0-9_-]*\/.+$/), ModelOverride)
+			.optional()
+			.meta({
+				description:
+					'Facts per "provider/model" that add to or correct pk\'s catalog: contextWindow, maxOutput, tools, images, and prices in US dollars per million tokens.',
+			}),
 		permissions: z
 			.strictObject({
 				mode: PermissionMode.optional(),
@@ -94,6 +197,48 @@ export const Settings = z
 		limits: z
 			.strictObject({ maxTurns: z.number().int().positive().optional() })
 			.optional(),
+		mcpServers: z
+			.record(z.string().regex(MCP_SERVER_NAME), McpServerConfig)
+			.optional()
+			.meta({
+				description:
+					"MCP servers whose tools the model may call, by name (spec 0035). User settings only.",
+			}),
+		update: z.strictObject({ check: z.boolean().optional() }).optional().meta({
+			description:
+				"Whether pk checks for new releases when the screen opens (spec 0039). On unless false. User settings only.",
+		}),
+		web: WebSettings.optional().meta({
+			description:
+				"The web_search backend (spec 0036): duckduckgo (default, no key), searxng (url) or brave (apiKey.env). User settings only.",
+		}),
+		hooks: Hooks.optional().meta({
+			description:
+				"Shell commands run before and after tool calls and at session events (spec 0034). Hooks in project files stay off until trusted with /hooks.",
+		}),
+		sandbox: z
+			.strictObject({
+				enabled: z.boolean().optional().meta({
+					description:
+						"Run shell commands in the OS sandbox (sandbox-exec on macOS, bwrap on Linux). Default true.",
+				}),
+				network: z.boolean().optional().meta({
+					description: "Let sandboxed commands use the network. Default false.",
+				}),
+				allowWrite: z
+					.array(z.string().regex(/^(\/|~\/)/))
+					.readonly()
+					.optional()
+					.meta({
+						description:
+							"More folders sandboxed commands may write, absolute or starting with ~/ (for example ~/.npm).",
+					}),
+			})
+			.optional()
+			.meta({
+				description:
+					"The command sandbox (spec 0031). Only read from your user settings file.",
+			}),
 		ui: z
 			.strictObject({
 				background: z.enum(["pk", "terminal"]).optional().meta({
@@ -123,6 +268,10 @@ export const USER_ONLY_SETTINGS: readonly string[] = [
 	"permissions.mode",
 	"permissions.allow",
 	"ui",
+	"sandbox",
+	"mcpServers",
+	"web",
+	"update",
 ];
 
 /** Deprecated settings paths mapped to their replacement. Empty today. */

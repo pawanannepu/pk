@@ -1,0 +1,11 @@
+{
+	"id": "sh-csv-total",
+	"title": "Sum a CSV column by name",
+	"kind": "feature",
+	"language": "bash",
+	"prompt": "Write total.sh: `bash total.sh <file.csv> <column name>` prints the sum of the named column of a comma separated file whose first line is the header. Values are whole numbers and may be negative. A file with only a header prints 0. When the column does not exist, print an error to stderr, print nothing to stdout and exit 1. sales.csv is an example input.",
+	"check": [
+		"bash",
+		"check.sh"
+	]
+}

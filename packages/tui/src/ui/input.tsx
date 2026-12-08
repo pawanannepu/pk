@@ -26,6 +26,8 @@ export function InputPanel(props: {
 	focused: boolean;
 	visible: boolean;
 	onSubmit: (text: string) => void;
+	/** Called with the whole text after every change (spec 0012 suggestions). */
+	onText?: (text: string) => void;
 	ref: (textarea: TextareaRenderable) => void;
 }) {
 	const hud = useHud();
@@ -71,9 +73,10 @@ export function InputPanel(props: {
 						selectionFg={colors().fg}
 						wrapMode="word"
 						keyBindings={INPUT_KEYS}
-						onContentChange={() =>
-							setRows(Math.max(1, textarea?.virtualLineCount ?? 1))
-						}
+						onContentChange={() => {
+							setRows(Math.max(1, textarea?.virtualLineCount ?? 1));
+							props.onText?.(textarea?.plainText ?? "");
+						}}
 						onSubmit={() => props.onSubmit(textarea?.plainText ?? "")}
 					/>
 				</box>

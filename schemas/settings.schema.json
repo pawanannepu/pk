@@ -104,7 +104,8 @@
 						"type": "string",
 						"enum": [
 							"openai_chat",
-							"anthropic_messages"
+							"anthropic_messages",
+							"gemini"
 						]
 					},
 					"baseURL": {
@@ -148,6 +149,66 @@
 				"additionalProperties": false
 			}
 		},
+		"models": {
+			"description": "Facts per \"provider/model\" that add to or correct pk's catalog: contextWindow, maxOutput, tools, images, and prices in US dollars per million tokens.",
+			"type": "object",
+			"propertyNames": {
+				"type": "string",
+				"pattern": "^[a-z0-9][a-z0-9_-]*\\/.+$"
+			},
+			"additionalProperties": {
+				"type": "object",
+				"properties": {
+					"contextWindow": {
+						"type": "integer",
+						"exclusiveMinimum": 0,
+						"maximum": 9007199254740991
+					},
+					"maxOutput": {
+						"type": "integer",
+						"exclusiveMinimum": 0,
+						"maximum": 9007199254740991
+					},
+					"tools": {
+						"type": "boolean"
+					},
+					"images": {
+						"type": "boolean"
+					},
+					"prices": {
+						"type": "object",
+						"properties": {
+							"input": {
+								"type": "number",
+								"minimum": 0,
+								"maximum": 10000
+							},
+							"output": {
+								"type": "number",
+								"minimum": 0,
+								"maximum": 10000
+							},
+							"cacheRead": {
+								"type": "number",
+								"minimum": 0,
+								"maximum": 10000
+							},
+							"cacheWrite": {
+								"type": "number",
+								"minimum": 0,
+								"maximum": 10000
+							}
+						},
+						"required": [
+							"input",
+							"output"
+						],
+						"additionalProperties": false
+					}
+				},
+				"additionalProperties": false
+			}
+		},
 		"permissions": {
 			"description": "Permission mode and rules. mode and allow are only read from your user settings file; deny and ask apply from any file.",
 			"type": "object",
@@ -162,6 +223,7 @@
 					]
 				},
 				"allow": {
+					"description": "Rules written tool or tool(pattern), e.g. \"bash(npm test)\", \"bash(git log *)\", \"edit_file(src/**)\". * matches anything (paths: not /), ** crosses folders.",
 					"type": "array",
 					"items": {
 						"type": "string",
@@ -169,6 +231,7 @@
 					}
 				},
 				"deny": {
+					"description": "Rules written tool or tool(pattern), e.g. \"bash(npm test)\", \"bash(git log *)\", \"edit_file(src/**)\". * matches anything (paths: not /), ** crosses folders.",
 					"type": "array",
 					"items": {
 						"type": "string",
@@ -176,6 +239,7 @@
 					}
 				},
 				"ask": {
+					"description": "Rules written tool or tool(pattern), e.g. \"bash(npm test)\", \"bash(git log *)\", \"edit_file(src/**)\". * matches anything (paths: not /), ** crosses folders.",
 					"type": "array",
 					"items": {
 						"type": "string",
@@ -192,6 +256,266 @@
 					"type": "integer",
 					"exclusiveMinimum": 0,
 					"maximum": 9007199254740991
+				}
+			},
+			"additionalProperties": false
+		},
+		"mcpServers": {
+			"description": "MCP servers whose tools the model may call, by name (spec 0035). User settings only.",
+			"type": "object",
+			"propertyNames": {
+				"type": "string",
+				"pattern": "^[a-zA-Z0-9_-]{1,32}$"
+			},
+			"additionalProperties": {
+				"anyOf": [
+					{
+						"type": "object",
+						"properties": {
+							"command": {
+								"type": "string",
+								"minLength": 1
+							},
+							"args": {
+								"type": "array",
+								"items": {
+									"type": "string"
+								}
+							},
+							"env": {
+								"type": "object",
+								"propertyNames": {
+									"type": "string"
+								},
+								"additionalProperties": {
+									"type": "string"
+								}
+							},
+							"cwd": {
+								"type": "string"
+							},
+							"disabled": {
+								"type": "boolean"
+							}
+						},
+						"required": [
+							"command"
+						],
+						"additionalProperties": false
+					},
+					{
+						"type": "object",
+						"properties": {
+							"url": {
+								"type": "string",
+								"format": "uri"
+							},
+							"headers": {
+								"type": "object",
+								"propertyNames": {
+									"type": "string"
+								},
+								"additionalProperties": {
+									"type": "string"
+								}
+							},
+							"disabled": {
+								"type": "boolean"
+							}
+						},
+						"required": [
+							"url"
+						],
+						"additionalProperties": false
+					}
+				]
+			}
+		},
+		"update": {
+			"description": "Whether pk checks for new releases when the screen opens (spec 0039). On unless false. User settings only.",
+			"type": "object",
+			"properties": {
+				"check": {
+					"type": "boolean"
+				}
+			},
+			"additionalProperties": false
+		},
+		"web": {
+			"description": "The web_search backend (spec 0036): duckduckgo (default, no key), searxng (url) or brave (apiKey.env). User settings only.",
+			"type": "object",
+			"properties": {
+				"search": {
+					"type": "object",
+					"properties": {
+						"provider": {
+							"type": "string",
+							"enum": [
+								"duckduckgo",
+								"searxng",
+								"brave"
+							]
+						},
+						"url": {
+							"type": "string",
+							"format": "uri"
+						},
+						"apiKey": {
+							"type": "object",
+							"properties": {
+								"env": {
+									"type": "string",
+									"minLength": 1
+								}
+							},
+							"required": [
+								"env"
+							],
+							"additionalProperties": false
+						}
+					},
+					"required": [
+						"provider"
+					],
+					"additionalProperties": false
+				}
+			},
+			"additionalProperties": false
+		},
+		"hooks": {
+			"description": "Shell commands run before and after tool calls and at session events (spec 0034). Hooks in project files stay off until trusted with /hooks.",
+			"type": "object",
+			"properties": {
+				"beforeTool": {
+					"type": "array",
+					"items": {
+						"type": "object",
+						"properties": {
+							"command": {
+								"type": "string",
+								"minLength": 1
+							},
+							"matcher": {
+								"description": "Tool names separated by |, with * for any characters, like \"bash|write_*\". Only for beforeTool and afterTool; none means every tool.",
+								"type": "string",
+								"minLength": 1
+							},
+							"timeout": {
+								"description": "Seconds before the hook is stopped. Default 30.",
+								"type": "integer",
+								"minimum": 1,
+								"maximum": 600
+							}
+						},
+						"required": [
+							"command"
+						],
+						"additionalProperties": false
+					}
+				},
+				"afterTool": {
+					"type": "array",
+					"items": {
+						"type": "object",
+						"properties": {
+							"command": {
+								"type": "string",
+								"minLength": 1
+							},
+							"matcher": {
+								"description": "Tool names separated by |, with * for any characters, like \"bash|write_*\". Only for beforeTool and afterTool; none means every tool.",
+								"type": "string",
+								"minLength": 1
+							},
+							"timeout": {
+								"description": "Seconds before the hook is stopped. Default 30.",
+								"type": "integer",
+								"minimum": 1,
+								"maximum": 600
+							}
+						},
+						"required": [
+							"command"
+						],
+						"additionalProperties": false
+					}
+				},
+				"sessionStart": {
+					"type": "array",
+					"items": {
+						"type": "object",
+						"properties": {
+							"command": {
+								"type": "string",
+								"minLength": 1
+							},
+							"matcher": {
+								"description": "Tool names separated by |, with * for any characters, like \"bash|write_*\". Only for beforeTool and afterTool; none means every tool.",
+								"type": "string",
+								"minLength": 1
+							},
+							"timeout": {
+								"description": "Seconds before the hook is stopped. Default 30.",
+								"type": "integer",
+								"minimum": 1,
+								"maximum": 600
+							}
+						},
+						"required": [
+							"command"
+						],
+						"additionalProperties": false
+					}
+				},
+				"turnEnd": {
+					"type": "array",
+					"items": {
+						"type": "object",
+						"properties": {
+							"command": {
+								"type": "string",
+								"minLength": 1
+							},
+							"matcher": {
+								"description": "Tool names separated by |, with * for any characters, like \"bash|write_*\". Only for beforeTool and afterTool; none means every tool.",
+								"type": "string",
+								"minLength": 1
+							},
+							"timeout": {
+								"description": "Seconds before the hook is stopped. Default 30.",
+								"type": "integer",
+								"minimum": 1,
+								"maximum": 600
+							}
+						},
+						"required": [
+							"command"
+						],
+						"additionalProperties": false
+					}
+				}
+			},
+			"additionalProperties": false
+		},
+		"sandbox": {
+			"description": "The command sandbox (spec 0031). Only read from your user settings file.",
+			"type": "object",
+			"properties": {
+				"enabled": {
+					"description": "Run shell commands in the OS sandbox (sandbox-exec on macOS, bwrap on Linux). Default true.",
+					"type": "boolean"
+				},
+				"network": {
+					"description": "Let sandboxed commands use the network. Default false.",
+					"type": "boolean"
+				},
+				"allowWrite": {
+					"description": "More folders sandboxed commands may write, absolute or starting with ~/ (for example ~/.npm).",
+					"type": "array",
+					"items": {
+						"type": "string",
+						"pattern": "^(\\/|~\\/)"
+					}
 				}
 			},
 			"additionalProperties": false

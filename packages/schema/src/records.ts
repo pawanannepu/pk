@@ -15,6 +15,8 @@ export const CostRecord = z
 		model: ModelRef,
 		usage: Usage,
 		cost: Cost,
+		/** The project folder the call was made in (spec 0023 AC-9). */
+		project: z.string().optional(),
 	})
 	.readonly();
 /** One model call's cost. */

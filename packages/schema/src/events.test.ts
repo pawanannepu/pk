@@ -27,6 +27,8 @@ function label(event: AgentEvent): string {
 		case "model_change":
 		case "mode_change":
 		case "notice":
+		case "compaction":
+		case "cleared":
 		case "turn_end":
 			return event.type;
 		default: {
@@ -51,6 +53,8 @@ function missingOne(event: AgentEvent): string {
 		case "todo_update":
 		case "model_change":
 		case "mode_change":
+		case "compaction":
+		case "cleared":
 		case "turn_end":
 			return event.type;
 		default: {

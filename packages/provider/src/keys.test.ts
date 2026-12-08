@@ -37,20 +37,55 @@ describe("resolveApiKey (AC-9)", () => {
 				expect(e.code).toBe("provider.missing_key");
 				expect(e.retryable).toBe(false);
 				expect(e.message).toBe(
-					"OPENAI_API_KEY is not set. Export it, or change providers.openai.apiKey in your user settings.",
+					"OPENAI_API_KEY is not set. Export it, or run pk login openai.",
 				);
 			}
 		}
 	});
 
-	test("keychain is unavailable until pk login; no source is the placeholder", () => {
-		expect(() => resolveApiKey({ keychain: true }, env({}), "openai")).toThrow(
-			/Keychain keys arrive with pk login/,
-		);
+	test("no source is the placeholder", () => {
 		expect(resolveApiKey(undefined, env({}), "ollama")).toBe(
 			NO_KEY_PLACEHOLDER,
 		);
 		expect(NO_KEY_PLACEHOLDER).toBe("pk-no-key");
+	});
+
+	test("an env source falls back to the saved key; the variable wins when set (spec 0017 AC-6)", () => {
+		const saved = () => ({ kind: "found" as const, key: "sk-saved-123" });
+		expect(
+			resolveApiKey({ env: "OPENAI_API_KEY" }, env({}), "openai", saved),
+		).toBe("sk-saved-123");
+		expect(
+			resolveApiKey(
+				{ env: "OPENAI_API_KEY" },
+				env({ OPENAI_API_KEY: "sk-env" }),
+				"openai",
+				saved,
+			),
+		).toBe("sk-env");
+	});
+
+	test("a keychain source: found, missing, unavailable (spec 0017 AC-6)", () => {
+		expect(
+			resolveApiKey({ keychain: true }, env({}), "openai", () => ({
+				kind: "found",
+				key: "sk-k",
+			})),
+		).toBe("sk-k");
+		expect(() => resolveApiKey({ keychain: true }, env({}), "openai")).toThrow(
+			"No saved key for openai. Run pk login openai.",
+		);
+		try {
+			resolveApiKey({ keychain: true }, env({}), "openai", () => ({
+				kind: "unavailable",
+				reason: "secret-tool is not installed (install libsecret-tools)",
+			}));
+			throw new Error("expected a throw");
+		} catch (error) {
+			expect(error instanceof ProviderError && error.code).toBe(
+				"provider.keychain_unavailable",
+			);
+		}
 	});
 });
 

@@ -1,11 +1,16 @@
+import type { Checkpoint, ContextReport, RewindResult } from "@pk/agent";
 import type { Logger } from "@pk/env";
 import type {
 	AgentEvent,
+	CostBreakdown,
 	ModelRef,
+	ModelRole,
 	PermissionAnswer,
 	PermissionMode,
 	RequestId,
+	TodoItem,
 } from "@pk/schema";
+import type { SlashCommand } from "./commands/registry.ts";
 
 /**
  * The port the screen drives a session through (spec 0003). `tui` reads core state only from
@@ -25,6 +30,28 @@ export interface TuiSession {
 	setMode(mode: PermissionMode): void;
 	/** The mode right now, synchronously, so two fast Shift+Tab presses step two modes. */
 	readonly mode: PermissionMode;
+	/** Starts a fresh conversation; false while a turn runs (spec 0012 AC-5). Optional for the demo. */
+	clear?(): boolean;
+	/** Summarizes older messages as a turn; false while a turn runs (spec 0024). */
+	compact?(focus?: string): boolean;
+	/** Prompts the files can be rewound to, newest first (spec 0032). */
+	checkpoints?(): readonly Checkpoint[];
+	/** Restores files to before a prompt; false while a turn runs (spec 0032). */
+	rewindFiles?(turnId: Checkpoint["turnId"]): Promise<RewindResult | false>;
+	/** What fills the context (spec 0012 AC-8). */
+	contextReport?(): ContextReport;
+	/** This session's calls by model (spec 0021). */
+	costReport?(): CostBreakdown;
+	/** The visible to do list (spec 0011). */
+	readonly todos?: readonly TodoItem[];
+	/** Sets a role's model between turns; false while a turn runs (spec 0020 AC-1). Absent in the demo. */
+	setModel?(role: ModelRole, ref: ModelRef): boolean;
+	/** The model for each role right now (spec 0020). */
+	readonly models?: {
+		readonly main: ModelRef;
+		readonly summarize?: ModelRef;
+		readonly subagent?: ModelRef;
+	};
 }
 
 /** A timer handle from `TuiClock`. Opaque to the screen. */
@@ -53,7 +80,7 @@ export interface TuiInfo {
 	readonly mode: PermissionMode;
 	/** True only with `--dangerously-skip-permissions`: Shift+Tab may then reach `skip_all`. */
 	readonly skipAllAvailable: boolean;
-	/** The model's context window in tokens. Unset until the model catalog (#19). */
+	/** The start model's context window in tokens (spec 0018). The HUD follows later switches. */
 	readonly contextWindow?: number;
 }
 
@@ -87,6 +114,17 @@ export interface TuiOptions {
 	readonly env: TuiEnv;
 	readonly clock: TuiClock;
 	readonly logger: Logger;
+	/** Prompt history (spec 0014): this project's entries, oldest first, and where new ones go. */
+	readonly history?: {
+		readonly entries: readonly string[];
+		append(text: string): void;
+	};
+	/** Token highlighting for code blocks: the tree-sitter data folder, inside pk's cache (spec 0013 AC-3). */
+	readonly highlight?: { readonly dataPath: string };
+	/** Slash commands contributed by `cli`, beside the built ins (spec 0012). */
+	readonly commands?: readonly SlashCommand[];
+	/** A command line run once when the screen opens, like `/resume` for `pk --resume` (spec 0023 AC-7). */
+	readonly startCommand?: string;
 	/** Footer hints added by later features, shown before the built in ones. */
 	readonly hints?: readonly string[];
 	/** Writes text to the clipboard (OSC 52 by default). Returns false when it could not be sent. */

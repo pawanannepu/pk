@@ -1,0 +1,12 @@
+{
+	"id": "ts-parse-duration",
+	"title": "Parse durations like 1h30m",
+	"kind": "feature",
+	"language": "typescript",
+	"prompt": "Implement parseDuration in duration.ts as its doc comment describes.",
+	"check": [
+		"bun",
+		"run",
+		"check.ts"
+	]
+}

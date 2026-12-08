@@ -214,6 +214,22 @@ describe("permission mode flags (spec 0006 AC-7)", () => {
 		}
 	});
 
+	test("--continue with --resume is a usage error (spec 0023 AC-7)", async () => {
+		const c = capture(false);
+		expect(await main(argv("--continue", "--resume", "ses_x"), c.io)).toBe(
+			EXIT.usage,
+		);
+		expect(c.err()).toBe(
+			"pk: --continue and --resume cannot be used together.\n",
+		);
+	});
+
+	test("--model with a bad reference is a usage error (spec 0020 AC-8)", async () => {
+		const c = capture(false);
+		expect(await main(argv("--model", "nonsense"), c.io)).toBe(EXIT.usage);
+		expect(c.err()).toStartWith("pk: --model: ");
+	});
+
 	test("--mode with the skip flag exits 2 first, with or without a terminal", async () => {
 		for (const tty of [true, false]) {
 			const c = capture(tty);

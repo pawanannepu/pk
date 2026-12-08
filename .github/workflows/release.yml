@@ -1,0 +1,144 @@
+# Builds, tests and publishes a pk release from a v* tag (spec 0028 AC-5).
+# The tag must equal "v" plus the root package.json version, and CHANGELOG.md must have
+# a "## [X.Y.Z]" section for it. macOS binaries are signed and notarized only when the
+# APPLE_* secrets are set; otherwise the log says they were left unsigned.
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+      - name: Tag matches package.json
+        env:
+          TAG: ${{ github.ref_name }}
+        run: bun run scripts/release.ts verify-tag "$TAG"
+      - name: CHANGELOG has notes for the tag
+        env:
+          TAG: ${{ github.ref_name }}
+        run: bun run scripts/release.ts notes "$TAG" > /dev/null
+
+  build:
+    name: ${{ matrix.target }}
+    needs: verify
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - target: bun-darwin-arm64
+            runner: macos-15
+            binary: dist/pk-darwin-arm64
+          - target: bun-darwin-x64-baseline
+            runner: macos-15-intel
+            binary: dist/pk-darwin-x64
+          - target: bun-linux-x64-baseline
+            runner: ubuntu-22.04
+            binary: dist/pk-linux-x64
+          - target: bun-linux-arm64
+            runner: ubuntu-22.04-arm
+            binary: dist/pk-linux-arm64
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+      - run: bun install --frozen-lockfile
+      - run: bun run check
+      - run: bun run build --target ${{ matrix.target }}
+      - name: Sign and notarize (macOS, when secrets are set)
+        if: runner.os == 'macOS'
+        env:
+          BINARY: ${{ matrix.binary }}
+          APPLE_CERTIFICATE_P12: ${{ secrets.APPLE_CERTIFICATE_P12 }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+        run: |
+          if [ -z "$APPLE_CERTIFICATE_P12" ] || [ -z "$APPLE_SIGNING_IDENTITY" ]; then
+            echo "::notice::APPLE_* secrets are not set: $BINARY is left unsigned."
+            exit 0
+          fi
+          keychain="$RUNNER_TEMP/signing.keychain-db"
+          keychain_password=$(openssl rand -hex 16)
+          printf '%s' "$APPLE_CERTIFICATE_P12" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          security create-keychain -p "$keychain_password" "$keychain"
+          security set-keychain-settings -lut 3600 "$keychain"
+          security unlock-keychain -p "$keychain_password" "$keychain"
+          security import "$RUNNER_TEMP/cert.p12" -k "$keychain" -P "$APPLE_CERTIFICATE_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$keychain_password" "$keychain"
+          security list-keychains -d user -s "$keychain"
+          cat > "$RUNNER_TEMP/entitlements.plist" <<'PLIST'
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+            <key>com.apple.security.cs.allow-jit</key><true/>
+            <key>com.apple.security.cs.allow-unsigned-executable-memory</key><true/>
+            <key>com.apple.security.cs.disable-library-validation</key><true/>
+          </dict></plist>
+          PLIST
+          codesign --force --timestamp --options runtime \
+            --entitlements "$RUNNER_TEMP/entitlements.plist" \
+            --sign "$APPLE_SIGNING_IDENTITY" "$BINARY"
+          ditto -c -k --keepParent "$BINARY" "$RUNNER_TEMP/notarize.zip"
+          xcrun notarytool submit "$RUNNER_TEMP/notarize.zip" \
+            --apple-id "$APPLE_ID" --team-id "$APPLE_TEAM_ID" --password "$APPLE_APP_PASSWORD" --wait
+          security delete-keychain "$keychain"
+      - run: bun run test:e2e --binary ${{ matrix.binary }}
+      - uses: actions/upload-artifact@v7
+        with:
+          name: pk-${{ matrix.target }}
+          path: ${{ matrix.binary }}
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    needs: build
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+      - uses: actions/download-artifact@v7
+        with:
+          path: artifacts
+          pattern: pk-*
+          merge-multiple: true
+      - name: Checksums and notes
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          mkdir -p release
+          cp artifacts/pk-* install.sh release/
+          chmod 0755 release/pk-*
+          bun run scripts/release.ts checksums release/* > SHA256SUMS
+          mv SHA256SUMS release/
+          bun run scripts/release.ts notes "$TAG" > notes.md
+          cat release/SHA256SUMS
+      - name: Create the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          prerelease=""
+          case "$TAG" in *-*) prerelease="--prerelease" ;; esac
+          gh release create "$TAG" release/* --title "pk $TAG" --notes-file notes.md --verify-tag $prerelease

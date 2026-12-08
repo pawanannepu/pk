@@ -1,7 +1,7 @@
 import type { InputRenderable } from "@opentui/core";
 import { redact } from "@pk/env";
-import type { ToolKind } from "@pk/schema";
-import { For, Show } from "solid-js";
+import type { AskReason, ToolKind } from "@pk/schema";
+import { type Accessor, For, Show } from "solid-js";
 import type { PendingPermission } from "../hud/state.ts";
 import { PERMISSION_JSON_ROWS } from "../hud-constants.ts";
 import { permissionKeyRows } from "../permission-keys.ts";
@@ -27,6 +27,24 @@ export function kindVerb(kind: ToolKind): string {
 			return "reach the network";
 		default: {
 			const unreachable: never = kind;
+			return unreachable;
+		}
+	}
+}
+
+/** The words the panel adds for an always ask call (spec 0009 AC-6). */
+export function reasonWords(reason: AskReason): string {
+	switch (reason) {
+		case "destructive":
+			return "always asks: destructive command";
+		case "outside_project":
+			return "always asks: outside the project";
+		case "ask_rule":
+			return "always asks: ask rule";
+		case "unsandboxed":
+			return "always asks: runs outside the sandbox";
+		default: {
+			const unreachable: never = reason;
 			return unreachable;
 		}
 	}
@@ -92,7 +110,10 @@ export function PermissionPanel(props: {
 				0,
 				Math.min(
 					PERMISSION_JSON_ROWS,
-					props.maxHeight - PERMISSION_FIXED_ROWS - 1,
+					props.maxHeight -
+						PERMISSION_FIXED_ROWS -
+						1 -
+						(props.request.reason === undefined ? 0 : 1),
 				),
 			),
 		);
@@ -120,6 +141,13 @@ export function PermissionPanel(props: {
 				<text selectable={false} wrapMode="none">
 					<Words tone="text">{target()}</Words>
 				</text>
+			</Show>
+			<Show when={props.request.reason}>
+				{(reason: Accessor<AskReason>) => (
+					<text selectable={false} wrapMode="none">
+						<Words tone="amber">{reasonWords(reason())}</Words>
+					</text>
+				)}
 			</Show>
 			<For each={json().lines}>
 				{(line) => (

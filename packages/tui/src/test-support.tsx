@@ -8,6 +8,7 @@ import {
 	type PermissionMode,
 	type RequestId,
 } from "@pk/schema";
+import type { SlashCommand } from "./commands/registry.ts";
 import { DEMO_SCRIPT, type DemoEvent, type DemoTurn } from "./demo/script.ts";
 import { createScriptedSession } from "./demo/scripted-session.ts";
 import { initialHudState } from "./hud/state.ts";
@@ -35,6 +36,10 @@ export interface MountOptions {
 	/** The start mode. Default `normal`. */
 	readonly mode?: PermissionMode;
 	readonly skipAllAvailable?: boolean;
+	/** Slash commands contributed beside the built ins (spec 0012). */
+	readonly commands?: readonly SlashCommand[];
+	/** Prompt history entries, oldest first (spec 0014). */
+	readonly history?: readonly string[];
 }
 
 /** A session wrapper that records every `submit`, `respond` and `setMode`. */
@@ -42,6 +47,8 @@ export interface Recorded {
 	readonly submits: string[];
 	readonly responses: Array<[RequestId, PermissionAnswer]>;
 	readonly modes: PermissionMode[];
+	/** One entry per `interrupt()` call. */
+	readonly interrupts: string[];
 }
 
 /**
@@ -61,7 +68,12 @@ export async function mountTui(options: MountOptions = {}) {
 			mode,
 			skipAllAvailable,
 		});
-	const recorded: Recorded = { submits: [], responses: [], modes: [] };
+	const recorded: Recorded = {
+		submits: [],
+		responses: [],
+		modes: [],
+		interrupts: [],
+	};
 	const session: TuiSession = {
 		events: inner.events,
 		submit: (text) => {
@@ -72,7 +84,10 @@ export async function mountTui(options: MountOptions = {}) {
 			recorded.responses.push([id, answer]);
 			inner.respond(id, answer);
 		},
-		interrupt: () => inner.interrupt(),
+		interrupt: () => {
+			recorded.interrupts.push("interrupt");
+			inner.interrupt();
+		},
 		setMode: (next) => {
 			recorded.modes.push(next);
 			inner.setMode(next);
@@ -82,6 +97,7 @@ export async function mountTui(options: MountOptions = {}) {
 		},
 	};
 	const quits: string[] = [];
+	const historyAppends: string[] = [];
 	const tuiOptions: TuiOptions = {
 		session,
 		info: {
@@ -107,11 +123,24 @@ export async function mountTui(options: MountOptions = {}) {
 		...(options.tmuxPassthrough
 			? { tmuxPassthrough: options.tmuxPassthrough }
 			: {}),
+		...(options.commands ? { commands: options.commands } : {}),
+		...(options.history
+			? {
+					history: {
+						entries: options.history,
+						append: (text: string) => historyAppends.push(text),
+					},
+				}
+			: {}),
 		onQuit: () => quits.push("quit"),
 		onSuspend: () => quits.push("suspend"),
 	};
 	const store: HudStore = createHudStore(
-		initialHudState(tuiOptions.info.model, tuiOptions.info.mode),
+		initialHudState(
+			tuiOptions.info.model,
+			tuiOptions.info.mode,
+			tuiOptions.info.contextWindow,
+		),
 		clock,
 	);
 	const setup = await testRender(
@@ -168,6 +197,7 @@ export async function mountTui(options: MountOptions = {}) {
 		store,
 		recorded,
 		quits,
+		historyAppends,
 		advance,
 		frame,
 		submit,

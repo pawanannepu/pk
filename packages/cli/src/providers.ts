@@ -1,6 +1,8 @@
 import type { Logger } from "@pk/env";
 import {
 	createFakeProvider,
+	type KeyLookup,
+	PROVIDER_PRESETS,
 	type Provider,
 	ProviderError,
 	parseFakeScript,
@@ -10,6 +12,8 @@ import {
 	withRetry,
 	withTimeouts,
 } from "@pk/provider";
+import { createAnthropicProvider } from "@pk/provider-anthropic";
+import { createGeminiProvider } from "@pk/provider-gemini";
 import { createOpenAIProvider, type FetchLike } from "@pk/provider-openai";
 import type {
 	FakeScript,
@@ -20,11 +24,17 @@ import type {
 	Settings,
 } from "@pk/schema";
 
-/** The providers pk knows without any settings. A user `providers.<id>` entry replaces one whole. */
+/**
+ * The providers pk knows without any settings: the presets of spec 0018 AC-1. A user
+ * `providers.<id>` entry replaces one whole.
+ */
 export const BUILTIN_PROVIDERS: Readonly<Record<ProviderId, ProviderSettings>> =
-	{
-		openai: { api: "openai_chat", apiKey: { env: "OPENAI_API_KEY" } },
-	};
+	Object.fromEntries(
+		Object.entries(PROVIDER_PRESETS).map(([id, preset]) => [
+			id,
+			preset.settings,
+		]),
+	);
 
 /** The base URL for an entry that names none. */
 export const DEFAULT_BASE_URL = "https://api.openai.com/v1";
@@ -42,6 +52,8 @@ export interface RegistryDeps {
 	/** The user settings file, named in setup error messages. */
 	readonly userSettingsPath: string;
 	readonly fetch?: FetchLike;
+	/** Saved keys from the OS keychain (spec 0017 AC-6). Absent means none. */
+	readonly keychain?: KeyLookup;
 	/** Set when `PK_FAKE_SCRIPT` names a script: every model ref is served by this fake. */
 	readonly fakeScript?: FakeScript;
 }
@@ -98,17 +110,42 @@ export function createProviderRegistry(
 			});
 		}
 		switch (entry.api) {
-			case "anthropic_messages":
-				throw new ProviderError({
-					code: "provider.unsupported_api",
-					message: `Provider "${id}" uses anthropic_messages, which arrives with the Anthropic adapter. Use an openai_chat provider for now.`,
-					providerId: id,
+			case "anthropic_messages": {
+				const adapter = createAnthropicProvider({
+					id,
+					...(entry.baseURL === undefined ? {} : { baseURL: entry.baseURL }),
+					apiKey: () =>
+						resolveApiKey(entry.apiKey, deps.getEnv, id, deps.keychain),
+					keyHint: keyHint(id, entry),
+					newId: deps.newId,
+					...(deps.fetch === undefined ? {} : { fetch: deps.fetch }),
 				});
+				return withRetry(
+					withTimeouts(adapter, { setTimer: deps.setTimer }),
+					retry,
+				);
+			}
+			case "gemini": {
+				const adapter = createGeminiProvider({
+					id,
+					...(entry.baseURL === undefined ? {} : { baseURL: entry.baseURL }),
+					apiKey: () =>
+						resolveApiKey(entry.apiKey, deps.getEnv, id, deps.keychain),
+					keyHint: keyHint(id, entry),
+					newId: deps.newId,
+					...(deps.fetch === undefined ? {} : { fetch: deps.fetch }),
+				});
+				return withRetry(
+					withTimeouts(adapter, { setTimer: deps.setTimer }),
+					retry,
+				);
+			}
 			case "openai_chat": {
 				const adapter = createOpenAIProvider({
 					id,
 					baseURL: entry.baseURL ?? DEFAULT_BASE_URL,
-					apiKey: () => resolveApiKey(entry.apiKey, deps.getEnv, id),
+					apiKey: () =>
+						resolveApiKey(entry.apiKey, deps.getEnv, id, deps.keychain),
 					keyHint: keyHint(id, entry),
 					newId: deps.newId,
 					...(deps.fetch === undefined ? {} : { fetch: deps.fetch }),

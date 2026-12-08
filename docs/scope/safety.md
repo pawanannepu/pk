@@ -21,19 +21,44 @@ code in `packages/permissions/src/`, `packages/agent/src/session.ts`, `packages/
 - [x] Review it (fresh model): `/check review permission prompts & modes`
 - [x] Document it: `/document permission prompts & modes`
 
-### 10. Permission rules & always ask list · needs a decision
+### 10. Permission rules & always ask list · in-progress
 Allow and deny rules (user and project level) for tools, commands and paths, plus an always ask list for destructive commands and writes outside the project, which ask even in auto accept modes.
 **Done when:** deny always beats allow; a destructive command (such as deleting files recursively or force pushing) or a write outside the project always asks, except in skip all mode; rules are testable with clear matching for chained and quoted commands.
-- [ ] Design it (spec): `/architect permission rules & always ask list`
+spec [0009](../specs/0009-permission-rules-always-ask.md) · code in `packages/permissions/src/` (`rules.ts`, `command.ts`, `always-ask.ts`, `decide.ts`), `packages/tools/src/path-scope.ts`, `packages/agent/src/session.ts`, `packages/tui/src/ui/permission.tsx`, `packages/cli/src/session-setup.ts`
+- [x] Design it (spec): `/architect permission rules & always ask list`
+- [x] Build it: `/develop permission rules & always ask list`
+  - [x] Permissions core: rule grammar and globs, command splitting, the always ask list, the new decision order (AC-1, AC-3 to AC-5)
+  - [x] Tool targets and outside paths behind the prompt, the symlink guard (AC-2, AC-8)
+  - [x] Loop, schema and screen: request targets, reasons, deny text, cli rule loading (AC-6, AC-7, AC-9)
+- [ ] Verify it: `/check verify permission rules & always ask list`
+- [ ] Test it: `/test permission rules & always ask list`
+- [ ] Review it (fresh model): `/check review permission rules & always ask list`
+- [ ] Document it: `/document permission rules & always ask list`
 
 ## Slice 10: Safety extensions
 
-### 32. Command sandbox · needs a decision
+### 32. Command sandbox · in-progress
 Run shell commands inside an OS level sandbox on macOS and Linux, with limited file and network access.
 **Done when:** a sandboxed command cannot write outside the project or reach the network unless allowed; a blocked action reports why; the sandbox can be turned off per command with permission.
-- [ ] Design it (spec): `/architect command sandbox`
+spec [/Use](../specs//Users/pk-pawan/Documents/programming-projects/pk/docs/specs/0031-command-sandbox.md)
+- [x] Design it (spec): `/architect command sandbox`
+- [x] Build it: `/develop command sandbox`
+  - [x] Policy, profile, argv, runner prefix
+  - [x] Bash opt out, permissions, settings, cli setup, tui
+- [ ] Verify it: `/check verify command sandbox`
+- [ ] Test it: `/test command sandbox`
+- [ ] Review it (fresh model): `/check review command sandbox`
+- [ ] Document it: `/document command sandbox`
 
-### 33. Undo & checkpoints · needs a decision
+### 33. Undo & checkpoints · in-progress
 Rewind the files pk changed to an earlier point in the conversation.
 **Done when:** a user can pick an earlier message and restore the files pk wrote or edited since then; changes made outside pk are detected and never silently overwritten.
-- [ ] Design it (spec): `/architect undo & checkpoints`
+spec [/Use](../specs//Users/pk-pawan/Documents/programming-projects/pk/docs/specs/0032-undo-checkpoints.md)
+- [x] Design it (spec): `/architect undo & checkpoints`
+- [x] Build it: `/develop undo & checkpoints`
+  - [x] Journal and rewind plan
+  - [x] Session methods, port remove, /undo
+- [ ] Verify it: `/check verify undo & checkpoints`
+- [ ] Test it: `/test undo & checkpoints`
+- [ ] Review it (fresh model): `/check review undo & checkpoints`
+- [ ] Document it: `/document undo & checkpoints`

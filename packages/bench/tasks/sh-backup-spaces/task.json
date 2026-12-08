@@ -1,0 +1,11 @@
+{
+	"id": "sh-backup-spaces",
+	"title": "Make the backup script handle spaces",
+	"kind": "bugfix",
+	"language": "bash",
+	"prompt": "backup.sh breaks when the folders or file names contain spaces. Fix it so it works for any file name, keeping its usage and behavior.",
+	"check": [
+		"bash",
+		"check.sh"
+	]
+}

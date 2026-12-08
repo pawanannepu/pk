@@ -1,0 +1,12 @@
+{
+	"id": "ts-lru-cache",
+	"title": "Implement an LRU cache",
+	"kind": "feature",
+	"language": "typescript",
+	"prompt": "Implement the LruCache class in lru.ts as its doc comment describes. Keep the class name, constructor and method names.",
+	"check": [
+		"bun",
+		"run",
+		"check.ts"
+	]
+}

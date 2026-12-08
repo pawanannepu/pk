@@ -1,0 +1,12 @@
+{
+	"id": "ts-async-order",
+	"title": "Wait for every load and keep input order",
+	"kind": "bugfix",
+	"language": "typescript",
+	"prompt": "loadAll in load.ts should fetch every id and return the results in the same order as the ids, but callers get an empty or partly filled array. Fix it so it waits for every fetch and keeps the input order. Fetches may run at the same time.",
+	"check": [
+		"bun",
+		"run",
+		"check.ts"
+	]
+}

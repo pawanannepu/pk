@@ -146,7 +146,8 @@ export type SessionRecord = z.infer<typeof SessionRecord>;
 
 /**
  * The record a session saves for an event: `message` (pass the message after `toStoredMessage` as
- * `stored`), `usage`, `todo_update`, `model_change` and `turn_end`. Every other event returns `undefined`,
+ * `stored`), `usage`, `todo_update`, `model_change`, `compaction` (write the summary message first) and
+ * `turn_end`. Every other event returns `undefined`,
  * and so does a `message` event without `stored`.
  */
 export function sessionRecordFromEvent(
@@ -181,6 +182,14 @@ export function sessionRecordFromEvent(
 				role: event.role,
 				model: event.model,
 			};
+		case "compaction":
+			// The summary's own `message` record is written first by the caller (spec 0024 AC-6).
+			return {
+				type: "compaction",
+				at: event.at,
+				summaryMessageId: event.summary.id,
+				replacesThrough: event.replacesThrough,
+			};
 		case "turn_end":
 			return {
 				type: "turn_end",
@@ -198,6 +207,7 @@ export function sessionRecordFromEvent(
 		case "tool_run_start":
 		case "tool_result":
 		case "notice":
+		case "cleared":
 		case "mode_change": // persisting it is #24's call (spec 0006 AC-13)
 			return undefined;
 		default: {

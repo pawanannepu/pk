@@ -1,5 +1,6 @@
 import {
 	type JsonObject,
+	type TodoItem,
 	type ToolDefinition,
 	type ToolDisplayDetails,
 	type ToolKind,
@@ -38,6 +39,21 @@ export interface FileSystem {
 	realpath(path: string): Promise<string>;
 	stat(path: string): Promise<FileStat>;
 	readFile(path: string): Promise<Uint8Array>;
+	/**
+	 * Replaces or creates the file at `path` atomically, creating missing parent folders and keeping an
+	 * existing file's permission bits (spec 0007). `cli` builds it on `atomicWriteFile`.
+	 */
+	writeFile(path: string, data: Uint8Array): Promise<void>;
+	/** The entries of a folder, by name, with their kind (#11). Symlinks report `other` unless followed by `stat`. */
+	readdir(path: string): Promise<readonly DirEntry[]>;
+	/** Removes a file; used only by an undo to remove a file pk created (spec 0032 AC-4). */
+	removeFile?(path: string): Promise<void>;
+}
+
+/** One entry of a folder listing. */
+export interface DirEntry {
+	readonly name: string;
+	readonly kind: "file" | "directory" | "symlink" | "other";
 }
 
 /** What the loop hands a tool for one call. Tools never change session state; they return stamps. */
@@ -58,13 +74,28 @@ export interface ToolOutcome {
 	readonly details?: ToolDisplayDetails;
 	/** Files read, folded into the session's ledger by the loop. */
 	readonly stamps?: readonly FileStamp[];
+	/** A new to do list for the session; the loop emits `todo_update` (spec 0011). */
+	readonly todos?: readonly TodoItem[];
 }
+
+/** What permission rules match a call by (spec 0009 AC-2): a path as the model gave it, or a command. */
+export type ToolTarget =
+	| { readonly type: "path"; readonly path: string }
+	| {
+			readonly type: "command";
+			readonly command: string;
+			/** Set when the call asks to run outside the sandbox (spec 0031 AC-5). */
+			readonly unsandboxed?: true;
+	  }
+	| { readonly type: "url"; readonly url: string; readonly host: string };
 
 /** The fields every tool spec has, whatever its kind. */
 interface ToolSpecBase<I> {
 	readonly name: ToolName;
 	readonly description: string;
 	readonly input: z.ZodType<I>;
+	/** The call's permission target, for rules and the always ask list. */
+	target?(input: I): ToolTarget;
 	/** Runs the call. Throw a `ToolError` for a failure the model should see as an error result. */
 	run(input: I, ctx: ToolContext): Promise<ToolOutcome>;
 }
@@ -105,6 +136,8 @@ export interface Tool {
 	 * name, or `<name>:<sessionKey(input)>` for an `execute` tool (spec 0006 AC-2).
 	 */
 	permissionKey(input: unknown): string;
+	/** The permission target for a value `validate` produced, or `undefined` (spec 0009 AC-2). */
+	permissionTarget(input: unknown): ToolTarget | undefined;
 }
 
 /** The key a parse failure gives: `allow_session` never stores it, so it can never widen an allow. */
@@ -164,6 +197,11 @@ export function defineTool<I>(spec: ToolSpec<I>): Tool {
 			return spec.kind === "execute"
 				? `${spec.name}:${spec.sessionKey(parsed.data)}`
 				: spec.name;
+		},
+		permissionTarget(input) {
+			if (spec.target === undefined) return undefined;
+			const parsed = spec.input.safeParse(input);
+			return parsed.success ? spec.target(parsed.data) : undefined;
 		},
 	};
 }

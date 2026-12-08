@@ -15,7 +15,7 @@ import {
 	REPLY_FAILED_TEXT,
 } from "./results.ts";
 import { foldStamps } from "./session.ts";
-import { placeholderSystemPrompt } from "./system-prompt.ts";
+import { LATEST_PROMPT_VERSION, systemPrompt } from "./system-prompt.ts";
 import {
 	callEvents,
 	callId,
@@ -66,7 +66,7 @@ describe("the loop (spec 0005)", () => {
 
 		const [first] = h.fake.requests();
 		expect(first?.system).toBe(
-			placeholderSystemPrompt({
+			systemPrompt(LATEST_PROMPT_VERSION, {
 				projectRoot: ROOT,
 				today: "2026-11-27",
 				toolNames: ["read_file"],

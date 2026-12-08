@@ -20,39 +20,39 @@ _These are recommendations to keep your build orderly, not requirements. Skip an
 | 5 | Provider layer & OpenAI compatible adapter | Slice 1 | done | [providers](providers.md) |
 | 6 | Agent loop & read file tool | Slice 1 | done | [agent](agent.md) |
 | 7 | Permission prompts & modes | Slice 2 | done | [safety](safety.md) |
-| 8 | File write & exact edit tools with diffs | Slice 2 | planned | [tools](tools.md) |
-| 9 | Shell command tool | Slice 2 | planned | [tools](tools.md) |
-| 10 | Permission rules & always ask list | Slice 2 | planned | [safety](safety.md) |
-| 11 | Search & listing tools | Slice 3 | planned | [tools](tools.md) |
-| 12 | To do list tool | Slice 3 | planned | [tools](tools.md) |
-| 13 | Slash command framework & core commands | Slice 4 | planned | [terminal](terminal.md) |
-| 14 | Streaming markdown & compact tool display | Slice 4 | planned | [terminal](terminal.md) |
-| 15 | Input editing, history & Esc interrupt | Slice 4 | planned | [terminal](terminal.md) |
-| 16 | Project instructions & environment context | Slice 5 | planned | [agent](agent.md) |
-| 17 | System prompt | Slice 5 | planned | [agent](agent.md) |
-| 18 | Login & keychain storage | Slice 6 | planned | [providers](providers.md) |
-| 19 | Model catalog & provider presets | Slice 6 | planned | [providers](providers.md) |
-| 20 | Anthropic native adapter | Slice 6 | planned | [providers](providers.md) |
-| 21 | Model switching & model roles | Slice 6 | planned | [providers](providers.md) |
-| 22 | Cost tracking | Slice 6 | planned | [providers](providers.md) |
-| 23 | Status line | Slice 6 | planned | [terminal](terminal.md) |
-| 24 | Session save, continue & resume | Slice 7 | planned | [agent](agent.md) |
-| 25 | Context compaction | Slice 7 | planned | [agent](agent.md) |
-| 26 | Headless mode | Slice 8 | planned | [headless](headless.md) |
-| 27 | pk-bench harness | Slice 8 | planned | [headless](headless.md) |
-| 28 | pk-bench task suite | Slice 8 | planned | [headless](headless.md) |
-| 29 | Release & distribution | Launch | planned | [release](release.md) |
-| 30 | Subscription sign in | Slice 9 | planned | [providers](providers.md) |
-| 31 | Gemini native adapter | Slice 9 | planned | [providers](providers.md) |
-| 32 | Command sandbox | Slice 10 | planned | [safety](safety.md) |
-| 33 | Undo & checkpoints | Slice 10 | planned | [safety](safety.md) |
-| 34 | Custom slash commands | Slice 11 | planned | [terminal](terminal.md) |
-| 35 | Hooks | Slice 11 | planned | [agent](agent.md) |
-| 36 | MCP server support | Slice 11 | planned | [tools](tools.md) |
-| 37 | Web fetch & search tools | Slice 11 | planned | [tools](tools.md) |
-| 38 | Subagents | Slice 11 | planned | [agent](agent.md) |
-| 39 | Image input | Slice 11 | planned | [terminal](terminal.md) |
-| 40 | Self update | Slice 11 | planned | [release](release.md) |
+| 8 | File write & exact edit tools with diffs | Slice 2 | in-progress | [tools](tools.md) |
+| 9 | Shell command tool | Slice 2 | in-progress | [tools](tools.md) |
+| 10 | Permission rules & always ask list | Slice 2 | in-progress | [safety](safety.md) |
+| 11 | Search & listing tools | Slice 3 | in-progress | [tools](tools.md) |
+| 12 | To do list tool | Slice 3 | in-progress | [tools](tools.md) |
+| 13 | Slash command framework & core commands | Slice 4 | in-progress | [terminal](terminal.md) |
+| 14 | Streaming markdown & compact tool display | Slice 4 | in-progress | [terminal](terminal.md) |
+| 15 | Input editing, history & Esc interrupt | Slice 4 | in-progress | [terminal](terminal.md) |
+| 16 | Project instructions & environment context | Slice 5 | in-progress | [agent](agent.md) |
+| 17 | System prompt | Slice 5 | in-progress | [agent](agent.md) |
+| 18 | Login & keychain storage | Slice 6 | in-progress | [providers](providers.md) |
+| 19 | Model catalog & provider presets | Slice 6 | in-progress | [providers](providers.md) |
+| 20 | Anthropic native adapter | Slice 6 | in-progress | [providers](providers.md) |
+| 21 | Model switching & model roles | Slice 6 | in-progress | [providers](providers.md) |
+| 22 | Cost tracking | Slice 6 | in-progress | [providers](providers.md) |
+| 23 | Status line | Slice 6 | in-progress | [terminal](terminal.md) |
+| 24 | Session save, continue & resume | Slice 7 | in-progress | [agent](agent.md) |
+| 25 | Context compaction | Slice 7 | in-progress | [agent](agent.md) |
+| 26 | Headless mode | Slice 8 | in-progress | [headless](headless.md) |
+| 27 | pk-bench harness | Slice 8 | in-progress | [headless](headless.md) |
+| 28 | pk-bench task suite | Slice 8 | in-progress | [headless](headless.md) |
+| 29 | Release & distribution | Launch | in-progress | [release](release.md) |
+| 30 | Subscription sign in | Slice 9 | in-progress | [providers](providers.md) |
+| 31 | Gemini native adapter | Slice 9 | in-progress | [providers](providers.md) |
+| 32 | Command sandbox | Slice 10 | in-progress | [safety](safety.md) |
+| 33 | Undo & checkpoints | Slice 10 | in-progress | [safety](safety.md) |
+| 34 | Custom slash commands | Slice 11 | in-progress | [terminal](terminal.md) |
+| 35 | Hooks | Slice 11 | in-progress | [agent](agent.md) |
+| 36 | MCP server support | Slice 11 | in-progress | [tools](tools.md) |
+| 37 | Web fetch & search tools | Slice 11 | in-progress | [tools](tools.md) |
+| 38 | Subagents | Slice 11 | in-progress | [agent](agent.md) |
+| 39 | Image input | Slice 11 | in-progress | [terminal](terminal.md) |
+| 40 | Self update | Slice 11 | in-progress | [release](release.md) |
 
 Deferred (no slice yet): Windows support, screen reader mode, Linux musl support. See [release](release.md#deferred).
 

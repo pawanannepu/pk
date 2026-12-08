@@ -11,8 +11,12 @@
 	"dependencies": {
 		"@pk/agent": "workspace:*",
 		"@pk/env": "workspace:*",
+		"@pk/headless": "workspace:*",
+		"@pk/mcp": "workspace:*",
 		"@pk/permissions": "workspace:*",
 		"@pk/provider": "workspace:*",
+		"@pk/provider-anthropic": "workspace:*",
+		"@pk/provider-gemini": "workspace:*",
 		"@pk/provider-openai": "workspace:*",
 		"@pk/schema": "workspace:*",
 		"@pk/tools": "workspace:*",

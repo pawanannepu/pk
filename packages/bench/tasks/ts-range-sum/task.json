@@ -1,0 +1,12 @@
+{
+	"id": "ts-range-sum",
+	"title": "Fix the inclusive range sum",
+	"kind": "bugfix",
+	"language": "typescript",
+	"prompt": "rangeSum in range.ts should add every whole number from `from` to `to`, both included, and return 0 when `from` is greater than `to`. It gives wrong answers. Fix it.",
+	"check": [
+		"bun",
+		"run",
+		"check.ts"
+	]
+}

@@ -24,6 +24,16 @@ export const ToolDisplayDetails = z
 	.object({
 		files: z.array(FileTouch).readonly().optional(),
 		diff: z.string().optional(),
+		/** The command a shell call ran (spec 0008). */
+		command: z.string().optional(),
+		/** The command's exit code, when it exited. */
+		exitCode: z.number().int().optional(),
+		/** The command was stopped by its timeout. */
+		timedOut: z.boolean().optional(),
+		/** Output bytes cut from the middle. */
+		cutBytes: z.number().int().min(0).optional(),
+		/** The command ran in the OS sandbox (spec 0031). */
+		sandboxed: z.boolean().optional(),
 	})
 	.readonly();
 /** What a tool puts in `ToolResultBlock.details` for the screen. */

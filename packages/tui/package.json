@@ -9,6 +9,7 @@
 		"typecheck": "tsc --noEmit -p ."
 	},
 	"dependencies": {
+		"@pk/agent": "workspace:*",
 		"@pk/env": "workspace:*",
 		"@pk/schema": "workspace:*",
 		"@opentui/core": "0.9.7",

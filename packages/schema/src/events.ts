@@ -58,6 +58,22 @@ export const PLAN_BLOCKED_TEXT = "blocked by plan mode";
 export const NOT_RUN_TEXT =
 	"not run: the user denied an earlier call in this reply";
 
+/**
+ * The text a call blocked by a deny rule gets as its result start (spec 0009 AC-7). The loop adds the
+ * rule and a sentence telling the model not to work around it.
+ */
+export const DENY_RULE_TEXT = "blocked by a deny rule";
+
+/** Why a permission request asks even where a mode or rule would allow (spec 0009 AC-6). */
+export const AskReason = z.enum([
+	"destructive",
+	"outside_project",
+	"ask_rule",
+	"unsandboxed",
+]);
+/** Why a permission request asks. */
+export type AskReason = z.infer<typeof AskReason>;
+
 /** What an error result's text says happened to the call, from `classifyResultText`. */
 export type ResultOutcome = "denied" | "blocked" | "not_run";
 
@@ -68,7 +84,8 @@ export type ResultOutcome = "denied" | "blocked" | "not_run";
 export function classifyResultText(text: string): ResultOutcome | undefined {
 	if (text === NOT_RUN_TEXT) return "not_run";
 	if (text.startsWith(DENIED_TEXT)) return "denied";
-	if (text.startsWith(PLAN_BLOCKED_TEXT)) return "blocked";
+	if (text.startsWith(PLAN_BLOCKED_TEXT) || text.startsWith(DENY_RULE_TEXT))
+		return "blocked";
 	return undefined;
 }
 
@@ -144,6 +161,8 @@ export const AgentEvent = z.discriminatedUnion("type", [
 			requestId: RequestId,
 			call: ToolCallBlock,
 			kind: ToolKind,
+			/** Set when the call is on the always ask list or matched an ask rule. */
+			reason: AskReason.optional(),
 		})
 		.readonly(),
 	z
@@ -179,6 +198,8 @@ export const AgentEvent = z.discriminatedUnion("type", [
 			type: z.literal("model_change"),
 			role: ModelRole,
 			model: ModelRef,
+			/** The new main model's context window in tokens, when pk knows it (spec 0020 AC-4). */
+			contextWindow: z.number().int().positive().optional(),
 		})
 		.readonly(),
 	z
@@ -197,6 +218,27 @@ export const AgentEvent = z.discriminatedUnion("type", [
 			text: z.string(),
 		})
 		.readonly(),
+	z
+		.object({
+			...envelope,
+			type: z.literal("compaction"),
+			/** The user message that now stands for every message up to `replacesThrough`. */
+			summary: Message,
+			replacesThrough: MessageId,
+			/** How many messages the summary replaced. */
+			replaced: z.number().int().min(1),
+			trigger: z.enum(["manual", "auto"]),
+		})
+		.readonly()
+		.describe(
+			"Older messages were replaced by one summary message (spec 0024).",
+		),
+	z
+		.object({ ...envelope, type: z.literal("cleared") })
+		.readonly()
+		.describe(
+			"/clear started a fresh conversation: history, read ledger, to do list and session allows were reset (spec 0012).",
+		),
 	z
 		.object({
 			...envelope,

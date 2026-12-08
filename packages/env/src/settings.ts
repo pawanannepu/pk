@@ -3,6 +3,7 @@ import { join, resolve } from "node:path";
 import {
 	applySettingsRenames,
 	dropUserOnlySettings,
+	Hooks,
 	parseSettingsLayer,
 	Settings,
 	type SettingsIssue,
@@ -72,6 +73,34 @@ export interface LoadSettingsInput {
 export interface LoadedSettings {
 	readonly settings: Settings;
 	readonly warnings: readonly SettingsWarning[];
+	/** Hooks from the project files, kept out of `settings` until trusted (spec 0034 AC-2). */
+	readonly projectHooks?: Hooks;
+}
+
+/** A raw layer without its `hooks`, and those hooks. Pure. */
+function splitHooks(raw: unknown): { raw: unknown; hooks: unknown } {
+	if (typeof raw !== "object" || raw === null || !("hooks" in raw)) {
+		return { raw, hooks: undefined };
+	}
+	const { hooks, ...rest } = raw;
+	return { raw: rest, hooks };
+}
+
+/** Joins hook lists event by event, lowest layer first. Pure. */
+function joinHooks(layers: readonly Hooks[]): Hooks | undefined {
+	if (layers.length === 0) return undefined;
+	const events = [
+		"beforeTool",
+		"afterTool",
+		"sessionStart",
+		"turnEnd",
+	] as const;
+	return Object.fromEntries(
+		events.flatMap((event) => {
+			const all = layers.flatMap((h) => h[event] ?? []);
+			return all.length === 0 ? [] : [[event, all]];
+		}),
+	);
 }
 
 /** Reads a settings file from disk: `undefined` when it does not exist, `settings.unreadable` for any other failure. */
@@ -157,8 +186,30 @@ export async function loadSettings(
 		{ file: "flags", trusted: true, raw: input.flags ?? {} },
 	];
 
+	const projectHookLayers: Hooks[] = [];
 	const parsed = layers.map((layer) => {
 		const renamed = applySettingsRenames(layer.raw);
+		let layerRaw = renamed.raw;
+		if (!layer.trusted) {
+			// spec 0034 AC-2: project hooks are kept apart until trusted.
+			const split = splitHooks(renamed.raw);
+			if (split.hooks !== undefined) {
+				const hooks = Hooks.safeParse(split.hooks);
+				if (!hooks.success) {
+					throw new SettingsError(
+						"settings.invalid",
+						layer.file,
+						hooks.error.issues.map((i) => ({
+							path: ["hooks", ...i.path.map(String)].join("."),
+							message: i.message,
+						})),
+						{ hint: PROJECT_HINT },
+					);
+				}
+				projectHookLayers.push(hooks.data);
+			}
+			layerRaw = split.raw;
+		}
 		warnings.push(
 			...renamed.changes.map((c) => ({
 				file: layer.file,
@@ -167,8 +218,8 @@ export async function loadSettings(
 			})),
 		);
 		const filtered = layer.trusted
-			? { raw: renamed.raw, dropped: [] }
-			: dropUserOnlySettings(renamed.raw);
+			? { raw: layerRaw, dropped: [] }
+			: dropUserOnlySettings(layerRaw);
 		warnings.push(
 			...filtered.dropped.map((c) => ({
 				file: layer.file,
@@ -192,7 +243,12 @@ export async function loadSettings(
 		return result.settings;
 	});
 
-	return { settings: mergeSettings(parsed), warnings };
+	const projectHooks = joinHooks(projectHookLayers);
+	return {
+		settings: mergeSettings(parsed),
+		warnings,
+		...(projectHooks === undefined ? {} : { projectHooks }),
+	};
 }
 
 async function readOrUnreadable(

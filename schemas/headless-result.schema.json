@@ -1,0 +1,148 @@
+{
+	"$schema": "https://json-schema.org/draft/2020-12/schema",
+	"title": "pk headless result",
+	"description": "What `pk -p --output-format json` prints: one object per run (spec 0025).",
+	"type": "object",
+	"properties": {
+		"v": {
+			"type": "number",
+			"const": 1
+		},
+		"status": {
+			"type": "string",
+			"enum": [
+				"done",
+				"error",
+				"turn_limit",
+				"denied",
+				"interrupted",
+				"timeout"
+			]
+		},
+		"result": {
+			"type": "string"
+		},
+		"sessionId": {
+			"type": "string",
+			"pattern": "^ses_[0-9A-HJKMNP-TV-Z]{26}$"
+		},
+		"model": {
+			"type": "object",
+			"properties": {
+				"provider": {
+					"type": "string",
+					"pattern": "^[a-z0-9][a-z0-9_-]{0,31}$"
+				},
+				"model": {
+					"type": "string",
+					"minLength": 1
+				}
+			},
+			"required": [
+				"provider",
+				"model"
+			]
+		},
+		"turns": {
+			"type": "integer",
+			"minimum": 0,
+			"maximum": 9007199254740991
+		},
+		"usage": {
+			"type": "object",
+			"properties": {
+				"inputTokens": {
+					"default": 0,
+					"type": "integer",
+					"minimum": 0,
+					"maximum": 9007199254740991
+				},
+				"cacheReadTokens": {
+					"default": 0,
+					"type": "integer",
+					"minimum": 0,
+					"maximum": 9007199254740991
+				},
+				"cacheWriteTokens": {
+					"default": 0,
+					"type": "integer",
+					"minimum": 0,
+					"maximum": 9007199254740991
+				},
+				"outputTokens": {
+					"default": 0,
+					"type": "integer",
+					"minimum": 0,
+					"maximum": 9007199254740991
+				},
+				"reasoningTokens": {
+					"type": "integer",
+					"minimum": 0,
+					"maximum": 9007199254740991
+				}
+			}
+		},
+		"cost": {
+			"type": "object",
+			"properties": {
+				"knownMicroUsd": {
+					"type": "integer",
+					"minimum": 0,
+					"maximum": 9007199254740991
+				},
+				"unknownCalls": {
+					"type": "integer",
+					"minimum": 0,
+					"maximum": 9007199254740991
+				}
+			},
+			"required": [
+				"knownMicroUsd",
+				"unknownCalls"
+			]
+		},
+		"durationMs": {
+			"type": "integer",
+			"minimum": 0,
+			"maximum": 9007199254740991
+		},
+		"filesChanged": {
+			"type": "array",
+			"items": {
+				"type": "string"
+			}
+		},
+		"permissionDenials": {
+			"type": "integer",
+			"minimum": 0,
+			"maximum": 9007199254740991
+		},
+		"error": {
+			"type": "object",
+			"properties": {
+				"code": {
+					"type": "string"
+				},
+				"message": {
+					"type": "string"
+				}
+			},
+			"required": [
+				"code",
+				"message"
+			]
+		}
+	},
+	"required": [
+		"v",
+		"status",
+		"result",
+		"model",
+		"turns",
+		"usage",
+		"cost",
+		"durationMs",
+		"filesChanged",
+		"permissionDenials"
+	]
+}

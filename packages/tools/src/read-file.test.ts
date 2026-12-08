@@ -32,6 +32,10 @@ const nodeFs: FileSystem = {
 		};
 	},
 	readFile: (p) => readFile(p),
+	writeFile: async () => {
+		throw new Error("not used");
+	},
+	readdir: async () => [],
 };
 
 let base = "";
@@ -173,18 +177,20 @@ describe("read_file caps (pure)", () => {
 
 describe("read_file path scope (spec 0005 AC-12)", () => {
 	const refusal = (input: string) =>
-		`${input} is outside the project (${realpathSync(root)}). read_file can only read files inside the project for now.`;
+		`${input} leads outside the project (${realpathSync(root)}) through a link, so read_file cannot use it. Use the real path instead.`;
 
-	test("a relative path leaving the root through .. is refused", async () => {
+	test("a relative path leaving the root through .. is read, shown by its absolute path (spec 0009 AC-8)", async () => {
 		const o = await read({ path: "../outside/secret.txt" });
-		expect(o.isError).toBe(true);
-		expect(text(o)).toBe(refusal("../outside/secret.txt"));
+		expect(o.isError).toBe(false);
+		expect(o.details?.files?.[0]?.path.startsWith("/")).toBe(true);
 	});
 
-	test("an absolute path outside is refused", async () => {
-		expect(text(await read({ path: "/etc/hosts" }))).toBe(
-			refusal("/etc/hosts"),
-		);
+	test("the read_file target is the path as given (spec 0009 AC-2)", () => {
+		const v = readFileTool.validate({ path: "/etc/hosts" });
+		expect(v.ok && readFileTool.permissionTarget(v.input)).toEqual({
+			type: "path",
+			path: "/etc/hosts",
+		});
 	});
 
 	test("a symlink inside the root pointing out is refused", async () => {

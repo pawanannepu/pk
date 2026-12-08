@@ -614,3 +614,72 @@ describe("reduceHud is pure (root Functional rule)", () => {
 		expect(s.transcript.length).toBeGreaterThan(0);
 	});
 });
+
+describe("model_change (spec 0020 AC-4)", () => {
+	test("a main switch sets the model and context window; other roles change nothing", () => {
+		const start = initialHudState(
+			{ provider: "demo", model: "scripted" },
+			"normal",
+			200_000,
+		);
+		expect(start.contextWindow).toBe(200_000);
+		const m2 = { provider: "anthropic", model: "claude-opus-5-5" };
+		const switched = run(
+			[
+				ev({
+					type: "model_change",
+					role: "main",
+					model: m2,
+					contextWindow: 1_000_000,
+				}),
+			],
+			start,
+		);
+		expect(switched.model).toEqual(m2);
+		expect(switched.contextWindow).toBe(1_000_000);
+		const unknown = run(
+			[
+				ev({
+					type: "model_change",
+					role: "main",
+					model: { provider: "x", model: "y" },
+				}),
+			],
+			switched,
+		);
+		expect(unknown.contextWindow).toBeUndefined();
+		const summarize = run(
+			[
+				ev({
+					type: "model_change",
+					role: "summarize",
+					model: { provider: "x", model: "y" },
+				}),
+			],
+			switched,
+		);
+		expect(summarize).toBe(switched);
+	});
+});
+
+describe("compaction (spec 0024 AC-7)", () => {
+	test("shows one notice line, not the summary", () => {
+		const after = run([
+			ev({
+				type: "compaction",
+				summary: {
+					id: demoId("msg", 99),
+					role: "user",
+					at: "2026-11-22T10:00:00.000Z",
+					content: [{ type: "text", text: "SECRET SUMMARY" }],
+				},
+				replacesThrough: demoId("msg", 1),
+				replaced: 4,
+				trigger: "auto",
+			}),
+		]);
+		const text = JSON.stringify(after.transcript);
+		expect(text).toContain("Compacted 4 earlier messages into a summary.");
+		expect(text).not.toContain("SECRET SUMMARY");
+	});
+});

@@ -30,6 +30,8 @@ const ctx: ToolContext = {
 		realpath: async (p) => p,
 		stat: async () => ({ kind: "file", size: 0, mtimeMs: 0 }),
 		readFile: async () => new Uint8Array(),
+		writeFile: async () => {},
+		readdir: async () => [],
 	},
 	ledger: new Map(),
 };

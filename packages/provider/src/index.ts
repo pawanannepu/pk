@@ -6,6 +6,19 @@
  * Runtime neutral and vendor free: depends on `@pk/schema` and `@pk/env` only (spec 0001 module map).
  */
 
+/** Provider presets, the model catalog, `modelInfo` lookup and `priceUsage` (spec 0018). */
+export {
+	CATALOG_DATE,
+	type CatalogEntry,
+	catalogEntry,
+	MODEL_CATALOG,
+	type ModelInfo,
+	modelInfo,
+	PROVIDER_PRESETS,
+	type ProviderPreset,
+	pricesFor,
+	priceUsage,
+} from "./catalog.ts";
 /** `ProviderError`, the sanitized cause it carries, `DEFAULT_RETRYABLE` per code, and helpers. */
 export {
 	DEFAULT_RETRYABLE,
@@ -23,7 +36,12 @@ export {
 	parseFakeScript,
 } from "./fake.ts";
 /** API key resolution at call time, and the placeholder for keyless local servers. */
-export { NO_KEY_PLACEHOLDER, resolveApiKey } from "./keys.ts";
+export {
+	type KeyLookup,
+	type KeyLookupResult,
+	NO_KEY_PLACEHOLDER,
+	resolveApiKey,
+} from "./keys.ts";
 /** The retry wrapper, its pure delay rule and the retry notice text. */
 export {
 	type RetryDecision,

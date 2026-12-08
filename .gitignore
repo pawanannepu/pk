@@ -6,3 +6,6 @@ dist/
 # Never commit local secrets. The compiled pk binary does not read .env either.
 .env
 .env.*
+
+# pk-bench reports
+bench/results/

@@ -22,6 +22,7 @@
 		"schemas": "bun run scripts/schemas.ts",
 		"test": "bun test",
 		"test:e2e": "bun run scripts/e2e.ts",
+		"bench": "bun run packages/bench/src/main.ts",
 		"check": "bun run lint && bun run typecheck && bun run boundaries && bun run schemas --check && bun run test"
 	},
 	"devDependencies": {

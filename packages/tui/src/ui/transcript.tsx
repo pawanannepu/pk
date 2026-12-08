@@ -12,6 +12,7 @@ import {
 	truncateMiddle,
 } from "../text.ts";
 import { useHud } from "./context.tsx";
+import { ReplyMarkdown } from "./markdown.tsx";
 import { Panel, Spinner, StatusGlyph, Words } from "./primitives.tsx";
 
 type Of<K extends TranscriptItem["kind"]> = Extract<
@@ -60,12 +61,16 @@ function UserItem(props: { item: Of<"user">; first: boolean }) {
 	);
 }
 
+/** Reply text as markdown, streaming while its segment is open (spec 0013 AC-1). */
 function TextItem(props: { item: Of<"text"> }) {
+	const hud = useHud();
+	const streaming = () => {
+		const s = hud.store.state();
+		return s.turn.status === "running" && s.openSegment?.key === props.item.key;
+	};
 	return (
-		<box paddingLeft={INDENT} flexShrink={0}>
-			<text wrapMode="word">
-				<Words tone="text">{sanitizeForScreen(props.item.text)}</Words>
-			</text>
+		<box paddingLeft={INDENT} flexShrink={0} flexDirection="column">
+			<ReplyMarkdown text={props.item.text} streaming={streaming()} />
 		</box>
 	);
 }
@@ -124,6 +129,29 @@ function NoticeItem(props: { item: Of<"notice"> }) {
 					{`${style().glyph} ${sanitizeForScreen(props.item.text)}`}
 				</Words>
 			</text>
+		</box>
+	);
+}
+
+/** A slash command's block: a dim title, then the lines (spec 0012 AC-9). */
+function OutputItem(props: { item: Of<"output"> }) {
+	return (
+		<box
+			paddingLeft={INDENT}
+			marginTop={1}
+			flexDirection="column"
+			flexShrink={0}
+		>
+			<text wrapMode="word">
+				<Words tone="title">{sanitizeForScreen(props.item.title)}</Words>
+			</text>
+			<Index each={props.item.lines}>
+				{(line) => (
+					<text wrapMode="word">
+						<Words tone="textDim">{sanitizeForScreen(line()) || " "}</Words>
+					</text>
+				)}
+			</Index>
 		</box>
 	);
 }
@@ -244,6 +272,32 @@ function DiffView(props: { diff: string; width: number }) {
 	);
 }
 
+interface ToolPreview {
+	readonly lines: readonly string[];
+	readonly more: number;
+}
+
+/** A tool's first output lines, dim and indented under its line (spec 0013 AC-6). */
+function PreviewView(props: { preview: ToolPreview }) {
+	const g = useHud().glyphs;
+	return (
+		<box flexDirection="column" paddingLeft={INDENT + 2} flexShrink={0}>
+			<Index each={props.preview.lines}>
+				{(line) => (
+					<text wrapMode="none">
+						<Words tone="textDim">{sanitizeForScreen(line()) || " "}</Words>
+					</text>
+				)}
+			</Index>
+			<Show when={props.preview.more > 0}>
+				<text>
+					<Words tone="textDim">{`${g.ellipsis} ${props.preview.more} more lines`}</Words>
+				</text>
+			</Show>
+		</box>
+	);
+}
+
 function ToolItem(props: { item: Of<"tool">; width: number }) {
 	const hud = useHud();
 	const g = hud.glyphs;
@@ -273,6 +327,18 @@ function ToolItem(props: { item: Of<"tool">; width: number }) {
 		const parsed = ToolDisplayDetails.safeParse(tool()?.display);
 		return parsed.success ? parsed.data.diff : undefined;
 	};
+	// The output preview shows while Ctrl+O is on, for finished tools with no diff (spec 0013 AC-6).
+	const preview = (): ToolPreview | undefined => {
+		const t = tool();
+		if (
+			!hud.store.state().toolOutput ||
+			t === undefined ||
+			diff() !== undefined
+		)
+			return undefined;
+		const lines = t.preview ?? [];
+		return lines.length === 0 ? undefined : { lines, more: t.previewMore ?? 0 };
+	};
 	return (
 		<Show when={line()}>
 			{(l: Accessor<NonNullable<ReturnType<typeof line>>>) => (
@@ -301,6 +367,9 @@ function ToolItem(props: { item: Of<"tool">; width: number }) {
 						{(d: Accessor<string>) => (
 							<DiffView diff={d()} width={props.width} />
 						)}
+					</Show>
+					<Show when={preview()}>
+						{(p: Accessor<ToolPreview>) => <PreviewView preview={p()} />}
 					</Show>
 				</box>
 			)}
@@ -345,6 +414,9 @@ function Item(props: {
 			</Match>
 			<Match when={as("notice")}>
 				{(item: Accessor<Of<"notice">>) => <NoticeItem item={item()} />}
+			</Match>
+			<Match when={as("output")}>
+				{(item: Accessor<Of<"output">>) => <OutputItem item={item()} />}
 			</Match>
 			<Match when={as("error")}>
 				{(item: Accessor<Of<"error">>) => (

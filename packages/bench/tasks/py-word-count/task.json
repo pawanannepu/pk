@@ -1,0 +1,11 @@
+{
+	"id": "py-word-count",
+	"title": "Count words ignoring case and punctuation",
+	"kind": "bugfix",
+	"language": "python",
+	"prompt": "word_counts in words.py should treat words the same regardless of case and ignore punctuation around a word, as its docstring says. It does not. Fix it.",
+	"check": [
+		"python3",
+		"check.py"
+	]
+}

@@ -26,13 +26,22 @@ export {
 	UserContentBlock,
 	UserMessage,
 } from "./conversation.ts";
+/** Cost breakdowns per model (spec 0021). */
+export {
+	type CostBreakdown,
+	type CostCall,
+	type CostRow,
+	costBreakdown,
+} from "./cost.ts";
 export { FileTouch, ToolDisplayDetails } from "./display.ts";
 export {
 	AgentEvent,
 	type AgentEventOf,
 	type AgentEventType,
+	AskReason,
 	classifyResultText,
 	DENIED_TEXT,
+	DENY_RULE_TEXT,
 	NOT_RUN_TEXT,
 	PermissionAnswer,
 	PLAN_BLOCKED_TEXT,
@@ -47,7 +56,16 @@ export {
 	FakeStep,
 	ProviderErrorCode,
 } from "./fake-script.ts";
+/** The `pk -p --output-format json` contract (spec 0025). */
+export {
+	HEADLESS_OUTPUT_VERSION,
+	HeadlessResult,
+	HeadlessStatus,
+	headlessResultJsonSchema,
+} from "./headless.ts";
 export { jsonSchemaOf, toolInputJsonSchema } from "./json-schema.ts";
+/** OAuth token shapes for subscription sign in (spec 0029). */
+export { OAuthTokenResponse, StoredTokens } from "./oauth.ts";
 export {
 	AgentId,
 	ApiStyle,
@@ -116,6 +134,14 @@ export {
 	ApiKeySource,
 	applySettingsRenames,
 	dropUserOnlySettings,
+	HookCommand,
+	Hooks,
+	MCP_SERVER_NAME,
+	McpHttpServer,
+	McpServerConfig,
+	McpStdioServer,
+	ModelOverride,
+	ModelPrices,
 	PermissionMode,
 	ProviderSettings,
 	parseSettingsLayer,
@@ -127,6 +153,7 @@ export {
 	type SettingsLayerResult,
 	settingsJsonSchema,
 	USER_ONLY_SETTINGS,
+	WebSettings,
 } from "./settings.ts";
 export {
 	BlobRef,

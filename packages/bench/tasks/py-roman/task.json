@@ -1,0 +1,11 @@
+{
+	"id": "py-roman",
+	"title": "Convert to and from Roman numerals",
+	"kind": "feature",
+	"language": "python",
+	"prompt": "Implement to_roman and from_roman in roman.py as their docstrings describe.",
+	"check": [
+		"python3",
+		"check.py"
+	]
+}

@@ -1,0 +1,12 @@
+{
+	"id": "ts-extract-validator",
+	"title": "Extract the shared email check",
+	"kind": "refactor",
+	"language": "typescript",
+	"prompt": "signup.ts and invite.ts both check email addresses with the same regular expression. Move that check into one exported function `isValidEmail(email: string): boolean` in a new file validate.ts (it trims the address itself), and make both files use it instead of their own copies. Behavior must not change.",
+	"check": [
+		"bun",
+		"run",
+		"check.ts"
+	]
+}

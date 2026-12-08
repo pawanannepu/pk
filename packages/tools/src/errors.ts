@@ -9,7 +9,18 @@ export type ToolErrorCode =
 	| "tool.access_denied"
 	| "tool.too_large"
 	| "tool.binary_file"
-	| "tool.offset_past_end";
+	| "tool.offset_past_end"
+	| "tool.not_read"
+	| "tool.stale"
+	| "tool.no_match"
+	| "tool.multiple_matches"
+	| "tool.no_change"
+	| "tool.timeout"
+	| "tool.bad_pattern"
+	| "tool.invalid_todos"
+	| "tool.bad_url"
+	| "tool.unsupported_content"
+	| "tool.network";
 
 /**
  * A tool failure the model can act on. The loop turns it into an error result with `message` as

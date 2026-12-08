@@ -35,7 +35,12 @@ const RULES: Record<string, Rule> = {
 	},
 	"provider-anthropic": {
 		pk: ["provider", "schema", "env"],
-		external: ["@anthropic-ai/sdk"],
+		external: ["@anthropic-ai/sdk", "zod"], // zod for event payloads (spec 0019)
+		core: true,
+	},
+	"provider-gemini": {
+		pk: ["provider", "schema", "env"],
+		external: ["zod"], // zod for stream chunks (spec 0030); no SDK, plain fetch
 		core: true,
 	},
 	permissions: { pk: ["schema", "env"], external: [], core: true },
@@ -51,6 +56,7 @@ const RULES: Record<string, Rule> = {
 		core: false,
 	},
 	headless: { pk: ["schema", "agent", "env"], external: [], core: true },
+	mcp: { pk: ["schema", "env", "tools"], external: ["zod"], core: true }, // own MCP client (spec 0035)
 	// platform implements interfaces declared by core packages; it may depend on any of them.
 	platform: {
 		pk: [
@@ -66,7 +72,7 @@ const RULES: Record<string, Rule> = {
 		core: false,
 	},
 	cli: { pk: [], external: ["commander"], core: false }, // pk filled below: any @pk/* except bench
-	bench: { pk: ["schema"], external: [], core: false },
+	bench: { pk: ["schema", "env"], external: ["zod"], core: false },
 };
 RULES.cli = {
 	pk: ALL_PK_EXCEPT("cli", "bench"),

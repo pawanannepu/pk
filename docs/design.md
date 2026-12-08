@@ -63,6 +63,9 @@ Code never writes a raw glyph. It asks the active set by name, and a test scans 
 | `reasoning` | `∿` | `~` |
 | `newBelow` | `↓` | `v` |
 | `ellipsis` | `…` | `...` |
+| `taskOpen` | `☐` | `[ ]` |
+| `taskDone` | `☑` | `[x]` |
+| `secretDot` | `•` | `*` |
 | `gaugeFull` `gaugeEmpty` | `▓` `░` | `#` `.` |
 | `spark` (8 levels) | `▁▂▃▄▅▆▇█` | ` .:-=+*#` |
 | `spinner` (frames) | `⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏` | `\|/-\` |

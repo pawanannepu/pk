@@ -48,6 +48,7 @@ const input = (
 	settings,
 	projectRoot: root,
 	getEnv: (name: string) => env[name],
+	processEnv: env,
 	userSettingsPath: "/home/you/.config/pk/settings.json",
 	logger: silentLogger,
 	startMode: { mode: "normal" as const, skipAllAvailable: false, notices: [] },
@@ -128,7 +129,9 @@ describe("prepareSession (spec 0005 AC-1, AC-16)", () => {
 });
 
 describe("closeWithin", () => {
-	const stuck = (close: () => Promise<void>): AgentSession => ({
+	const stuck = (
+		close: () => Promise<void>,
+	): Pick<AgentSession, "close"> & Record<string, unknown> => ({
 		events: {
 			[Symbol.asyncIterator]: () => ({ next: () => new Promise(() => {}) }),
 		},

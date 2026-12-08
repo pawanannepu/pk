@@ -16,6 +16,7 @@ import {
 	type FileView,
 	type HudAction,
 	type HudState,
+	previewOf,
 	type ToolView,
 	type TranscriptItem,
 	withSkipAllLine,
@@ -187,6 +188,7 @@ function onToolResult(
 	const parsed = ToolDisplayDetails.safeParse(result.details);
 	const display = parsed.success ? parsed.data : undefined;
 	const { outcome: _old, ...rest } = tool;
+	const preview = previewOf(texts.join("\n"));
 	const next: ToolView = {
 		...rest,
 		state: result.isError ? "failed" : "done",
@@ -195,6 +197,8 @@ function onToolResult(
 		sizeBytes: texts.reduce((sum, text) => sum + UTF8.encode(text).length, 0),
 		...(result.isError ? { errorLine: firstText.split("\n")[0] ?? "" } : {}),
 		...(display === undefined ? {} : { display }),
+		preview: preview.lines,
+		previewMore: preview.more,
 	};
 	return {
 		...dropPermission(ensured, result.callId),
@@ -231,8 +235,17 @@ function onMessage(
 			.flatMap((block) => (block.type === "text" ? [block.text] : []))
 			.join("\n");
 		if (text === "") return state; // tool results going back to the model
+		// spec 0038 AC-4: a prompt's images show as one line under its text.
+		const images = message.content.filter((b) => b.type === "image").length;
 		const [keyed, key] = withKey(state, "user");
-		return addItem(keyed, { kind: "user", key, text });
+		return addItem(keyed, {
+			kind: "user",
+			key,
+			text:
+				images === 0
+					? text
+					: `${text}\n[${images} image${images === 1 ? "" : "s"} attached]`,
+		});
 	}
 	const withInputs = message.content.reduce(
 		(acc, block) =>
@@ -306,11 +319,17 @@ function onTurnEnd(state: HudState, event: AgentEventOf<"turn_end">): HudState {
 
 /**
  * The one place screen state changes (spec 0003). Pure and total: every event and UI action has a
- * case, and none throws. Events from a subagent (#38) leave the state unchanged. Unchanged transcript
+ * case, and none throws. Events from a subagent (#38) leave the state unchanged, except `usage`, which
+ * counts toward cost (spec 0037 AC-4). Unchanged transcript
  * items are reused, so a streaming item keeps its slot.
  */
 export function reduceHud(state: HudState, action: HudAction): HudState {
-	if ("agentId" in action && action.agentId !== MAIN_AGENT_ID) return state;
+	if (
+		"agentId" in action &&
+		action.agentId !== MAIN_AGENT_ID &&
+		action.type !== "usage"
+	)
+		return state;
 	switch (action.type) {
 		case "turn_start":
 			return {
@@ -355,7 +374,12 @@ export function reduceHud(state: HudState, action: HudAction): HudState {
 				...withCall,
 				permissions: [
 					...withCall.permissions,
-					{ requestId: action.requestId, call: action.call, kind: action.kind },
+					{
+						requestId: action.requestId,
+						call: action.call,
+						kind: action.kind,
+						...(action.reason === undefined ? {} : { reason: action.reason }),
+					},
 				],
 			};
 		}
@@ -384,7 +408,11 @@ export function reduceHud(state: HudState, action: HudAction): HudState {
 				...state,
 				usage: {
 					totalTokens: state.usage.totalTokens + context + usage.outputTokens,
-					lastContextTokens: context,
+					// spec 0037: a subagent's calls count toward cost, not the main context gauge.
+					lastContextTokens:
+						action.agentId === MAIN_AGENT_ID
+							? context
+							: state.usage.lastContextTokens,
 					calls: state.usage.calls + 1,
 					recentOutput: [...state.usage.recentOutput, usage.outputTokens].slice(
 						-SPARK_CALLS,
@@ -400,8 +428,17 @@ export function reduceHud(state: HudState, action: HudAction): HudState {
 		}
 		case "todo_update":
 			return { ...state, todos: action.todos };
-		case "model_change":
-			return action.role === "main" ? { ...state, model: action.model } : state;
+		case "model_change": {
+			if (action.role !== "main") return state;
+			const { contextWindow: _old, ...rest } = state;
+			return {
+				...rest,
+				model: action.model,
+				...(action.contextWindow === undefined
+					? {}
+					: { contextWindow: action.contextWindow }),
+			};
+		}
 		case "mode_change": {
 			if (action.mode === state.mode) return state;
 			const changed = { ...state, mode: action.mode };
@@ -409,6 +446,12 @@ export function reduceHud(state: HudState, action: HudAction): HudState {
 		}
 		case "notice":
 			return addNotice(state, action.level, action.text);
+		case "compaction":
+			return addNotice(
+				state,
+				"info",
+				`Compacted ${action.replaced} earlier ${action.replaced === 1 ? "message" : "messages"} into a summary.`,
+			);
 		case "turn_end":
 			return onTurnEnd(state, action);
 		case "ui_submit":
@@ -422,6 +465,38 @@ export function reduceHud(state: HudState, action: HudAction): HudState {
 			};
 		case "ui_notice":
 			return addNotice(state, action.level, action.text);
+		case "ui_output": {
+			const [keyed, key] = withKey(state, "output");
+			return {
+				...addItem(keyed, {
+					kind: "output",
+					key,
+					title: action.title,
+					lines: action.lines.map((line) => redact(line)),
+				}),
+				hasMessage: true,
+			};
+		}
+		case "cleared":
+			return addNotice(
+				{
+					...state,
+					transcript: [],
+					openSegment: undefined,
+					segmentCounts: {},
+					streamedText: {},
+					tools: {},
+					permissions: [],
+					files: [],
+					todos: [],
+					usage: { ...state.usage, lastContextTokens: 0 },
+					errors: 0,
+				},
+				"info",
+				"conversation cleared",
+			);
+		case "ui_tool_output_toggle":
+			return { ...state, toolOutput: !state.toolOutput };
 		case "ui_hero_timeout":
 			return { ...state, heroStopped: true };
 		case "ui_stream_end":

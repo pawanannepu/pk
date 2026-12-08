@@ -102,7 +102,7 @@ export function LeftRail(props: { height: number }) {
 	const context = () => {
 		const s = state();
 		const tokens = s.usage.lastContextTokens;
-		const window = info.contextWindow;
+		const window = s.contextWindow;
 		const ratio = window ? tokens / window : 0;
 		return {
 			calls: s.usage.calls,

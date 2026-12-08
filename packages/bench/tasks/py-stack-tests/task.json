@@ -1,0 +1,11 @@
+{
+	"id": "py-stack-tests",
+	"title": "Write tests for the stack",
+	"kind": "tests",
+	"language": "python",
+	"prompt": "Write unit tests for the Stack class in stack.py, in a new file test_stack.py using the standard unittest module (runnable with `python3 -m unittest test_stack`). Cover push, pop, peek, len and is_empty, including the errors on an empty stack. Do not change stack.py.",
+	"check": [
+		"python3",
+		"check.py"
+	]
+}

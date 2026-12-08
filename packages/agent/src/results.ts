@@ -2,6 +2,7 @@ import { redact } from "@pk/env";
 import {
 	type CallId,
 	DENIED_TEXT,
+	DENY_RULE_TEXT,
 	JsonValue,
 	type PermissionAnswer,
 	type PermissionMode,
@@ -18,6 +19,9 @@ export const INTERRUPTED_BEFORE_TEXT =
 	"The user interrupted before this tool call ran.";
 /** The result of the call that was running when the user interrupted. */
 export const INTERRUPTED_DURING_TEXT = "The user interrupted this tool call.";
+/** The note that starts the next user message after an interrupted turn (spec 0014 AC-6). */
+export const INTERRUPT_NOTE_TEXT =
+	"[The user interrupted the previous reply; it may be incomplete.]";
 /** The `tool_result` event text for a started call of a reply dropped on error. Never saved. */
 export const REPLY_FAILED_TEXT = "the reply failed before this call finished";
 /** The `turn_end` message for anything that is not a provider error. The raw error goes to the log. */
@@ -44,6 +48,11 @@ export function unexpectedText(name: string, message: string): string {
 
 /** The result of a call plan mode blocked (spec 0006 AC-3). */
 export const PLAN_BLOCKED_RESULT_TEXT = `${PLAN_BLOCKED_TEXT}: pk is read only right now, so this call did not run. Keep exploring with read tools and describe your plan; the user will switch modes when ready.`;
+
+/** The result text of a call a deny rule blocked (spec 0009 AC-7). */
+export function denyRuleText(rule: string): string {
+	return `${DENY_RULE_TEXT} (${rule}). Do not try to reach the same result another way; tell the user if it is needed.`;
+}
 
 /** A deny's note, trimmed; `undefined` when there is none or it is only spaces (a plain deny). */
 export function denyNote(

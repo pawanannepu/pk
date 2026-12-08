@@ -1,0 +1,6 @@
+event: message_start
+data: {"type":"message_start","message":{"id":"msg_08","usage":{"input_tokens":"many"}}}
+
+event: message_stop
+data: {"type":"message_stop"}
+

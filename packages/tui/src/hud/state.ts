@@ -1,5 +1,6 @@
 import type {
 	AgentEvent,
+	AskReason,
 	CallId,
 	JsonObject,
 	MessageId,
@@ -36,6 +37,10 @@ export interface ToolView {
 	readonly sizeBytes?: number;
 	readonly errorLine?: string;
 	readonly display?: ToolDisplayDetails;
+	/** The first lines of the text output, shown under the line while tool output is on (spec 0013 AC-6). */
+	readonly preview?: readonly string[];
+	/** Lines of output beyond `preview`. */
+	readonly previewMore?: number;
 }
 
 /** How loud a transcript notice is. */
@@ -71,6 +76,13 @@ export type TranscriptItem =
 			readonly text: string;
 	  }
 	| {
+			/** A slash command's printed block (spec 0012 AC-9). */
+			readonly kind: "output";
+			readonly key: string;
+			readonly title: string;
+			readonly lines: readonly string[];
+	  }
+	| {
 			readonly kind: "error";
 			readonly key: string;
 			readonly code: string;
@@ -90,6 +102,8 @@ export interface PendingPermission {
 	readonly requestId: RequestId;
 	readonly call: ToolCallBlock;
 	readonly kind: ToolKind;
+	/** Why it asks even where a mode or rule would allow (spec 0009 AC-6). */
+	readonly reason?: AskReason;
 }
 
 /** One file the session touched, by first touch. */
@@ -130,6 +144,8 @@ export interface HudState {
 	};
 	readonly todos: readonly TodoItem[];
 	readonly model: ModelRef;
+	/** The main model's context window: `info.contextWindow`, then each main `model_change` (spec 0020 AC-4). */
+	readonly contextWindow?: number;
 	/** The permission mode: `info.mode`, then each `mode_change`. */
 	readonly mode: PermissionMode;
 	/** Session total, never reset. */
@@ -141,6 +157,8 @@ export interface HudState {
 	readonly hasMessage: boolean;
 	/** Counter for keys of items that have no ID of their own. */
 	readonly nextKey: number;
+	/** Ctrl+O: every finished tool shows its output preview (spec 0013 AC-6). */
+	readonly toolOutput: boolean;
 }
 
 /** The screen's own actions, beside the `AgentEvent`s. */
@@ -153,6 +171,12 @@ export type UiAction =
 			readonly code: string;
 			readonly text: string;
 	  }
+	| {
+			readonly type: "ui_output";
+			readonly title: string;
+			readonly lines: readonly string[];
+	  }
+	| { readonly type: "ui_tool_output_toggle" }
 	| { readonly type: "ui_hero_timeout" }
 	| { readonly type: "ui_stream_end" }
 	| { readonly type: "ui_stream_failed"; readonly message: string };
@@ -167,6 +191,7 @@ export type HudAction = AgentEvent | UiAction;
 export function initialHudState(
 	model: ModelRef,
 	mode: PermissionMode,
+	contextWindow?: number,
 ): HudState {
 	const base: HudState = {
 		turn: { status: "idle" },
@@ -192,6 +217,8 @@ export function initialHudState(
 		heroStopped: false,
 		hasMessage: false,
 		nextKey: 0,
+		toolOutput: false,
+		...(contextWindow === undefined ? {} : { contextWindow }),
 	};
 	return mode === "skip_all" ? withSkipAllLine(base) : base;
 }
@@ -213,4 +240,25 @@ export function withSkipAllLine(state: HudState): HudState {
 		nextKey: state.nextKey + 1,
 		warnings: state.warnings + 1,
 	};
+}
+
+/** Lines a tool preview keeps. */
+export const TOOL_PREVIEW_LINES = 8;
+/** Characters each preview line keeps. */
+export const TOOL_PREVIEW_CHARS = 200;
+
+/**
+ * The preview of a tool's text output: the first lines, each cut, and how many lines are left
+ * (spec 0013 AC-6). Trailing blank lines do not count. Pure.
+ */
+export function previewOf(text: string): {
+	readonly lines: readonly string[];
+	readonly more: number;
+} {
+	const all = text.replace(/\s+$/, "").split(/\r?\n/);
+	if (all.length === 1 && all[0] === "") return { lines: [], more: 0 };
+	const lines = all
+		.slice(0, TOOL_PREVIEW_LINES)
+		.map((line) => line.slice(0, TOOL_PREVIEW_CHARS));
+	return { lines, more: Math.max(0, all.length - TOOL_PREVIEW_LINES) };
 }

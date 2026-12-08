@@ -107,8 +107,8 @@ export const ProviderId = z
 /** A provider's ID. */
 export type ProviderId = z.infer<typeof ProviderId>;
 
-/** The API format a provider speaks. It names a wire format, not a vendor field. #31 adds `gemini`. */
-export const ApiStyle = z.enum(["openai_chat", "anthropic_messages"]);
+/** The API format a provider speaks. It names a wire format, not a vendor field. */
+export const ApiStyle = z.enum(["openai_chat", "anthropic_messages", "gemini"]);
 /** The API format a provider speaks. */
 export type ApiStyle = z.infer<typeof ApiStyle>;
 

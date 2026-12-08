@@ -1,0 +1,5 @@
+{
+	"name": "sonnet",
+	"model": "anthropic/claude-sonnet-5-5",
+	"env": ["ANTHROPIC_API_KEY"]
+}

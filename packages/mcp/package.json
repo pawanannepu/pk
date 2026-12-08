@@ -1,0 +1,17 @@
+{
+	"name": "@pk/mcp",
+	"private": true,
+	"type": "module",
+	"exports": {
+		".": "./src/index.ts"
+	},
+	"scripts": {
+		"typecheck": "tsc --noEmit -p ."
+	},
+	"dependencies": {
+		"@pk/env": "workspace:*",
+		"@pk/schema": "workspace:*",
+		"@pk/tools": "workspace:*",
+		"zod": "4.6.7"
+	}
+}

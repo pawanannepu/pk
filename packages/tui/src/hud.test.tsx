@@ -107,7 +107,7 @@ describe("footer (spec 0003 AC-9)", () => {
 			expect(footer()).toContain("■ normal");
 			expect(footer()).toContain("■ demo/scripted");
 			expect(footer()).toContain(
-				"esc stop · shift+tab mode · ctrl+b/f2 rails · ctrl+c quit",
+				"esc stop · ctrl+o output · shift+tab mode · ctrl+b/f2 rails · ctrl+c quit",
 			);
 			session.push(usage(100, { source: "unknown" }));
 			session.push(usage(100, { source: "unknown" }));
@@ -119,6 +119,26 @@ describe("footer (spec 0003 AC-9)", () => {
 			expect(footer()).toContain("■ 3.3k tok");
 		} finally {
 			t.setup.renderer.destroy();
+		}
+	});
+
+	test("narrow windows shrink the status line instead of wrapping (spec 0022 AC-2, AC-5)", async () => {
+		for (const [width, expected] of [
+			[120, "■ demo/scripted   ■ ctx 1%   ■ 15.0k tok"],
+			[80, "■ demo/scripted   ■ ctx 1%   ■ 15.0k tok"],
+			[60, "■ normal   ■ demo/scripted   ■ ctx 1%   ■ ─ +1 unpriced"],
+		] as const) {
+			const session = pushSession();
+			const t = await mountTui({ session, width, contextWindow: 200_000 });
+			try {
+				session.push(usage(14_000, { source: "unknown" }));
+				await t.advance(50);
+				const footer = t.frame().split("\n").at(-2) ?? "";
+				expect(footer).toContain(expected);
+				expect(footer.trimEnd().length).toBeLessThanOrEqual(width);
+			} finally {
+				t.setup.renderer.destroy();
+			}
 		}
 	});
 

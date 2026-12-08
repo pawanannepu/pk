@@ -141,7 +141,7 @@ describe("provider registry (AC-9)", () => {
 		expect(seen[0]?.headers.get("authorization")).toBe("Bearer pk-no-key");
 	});
 
-	test("keychain, unknown provider, anthropic api and no main model each fail clearly", async () => {
+	test("keychain, unknown provider and no main model each fail clearly; anthropic builds", async () => {
 		const { deps: d } = deps();
 		const registry = createProviderRegistry(
 			{
@@ -157,9 +157,8 @@ describe("provider registry (AC-9)", () => {
 				.providerFor({ provider: "openai", model: "x" })
 				.stream(request("openai", "x"), { signal: signal() }),
 		);
-		expect((keychain.error as ProviderError).code).toBe(
-			"provider.keychain_unavailable",
-		);
+		// With no keychain lookup wired, a keychain source has no saved key (spec 0017 AC-6).
+		expect((keychain.error as ProviderError).code).toBe("provider.missing_key");
 		const thrown = (fn: () => unknown): ProviderError => {
 			try {
 				fn();
@@ -173,16 +172,24 @@ describe("provider registry (AC-9)", () => {
 			});
 		};
 		const unknown = thrown(() =>
-			registry.providerFor({ provider: "groq", model: "x" }),
+			registry.providerFor({ provider: "nope", model: "x" }),
 		);
 		expect([unknown.code, unknown.message]).toEqual([
 			"provider.unknown_provider",
-			`No provider "groq". Add providers.groq to ${SETTINGS_PATH}.`,
+			`No provider "nope". Add providers.nope to ${SETTINGS_PATH}.`,
 		]);
-		expect(
-			thrown(() => registry.providerFor({ provider: "claude", model: "x" }))
-				.code,
-		).toBe("provider.unsupported_api");
+		// spec 0019 AC-7: anthropic_messages entries get the native adapter.
+		expect(registry.providerFor({ provider: "claude", model: "x" }).api).toBe(
+			"anthropic_messages",
+		);
+		// spec 0030 AC-1: the gemini preset uses the native adapter.
+		expect(registry.providerFor({ provider: "gemini", model: "x" }).api).toBe(
+			"gemini",
+		);
+		// spec 0018 AC-1: presets need no settings.
+		expect(registry.providerFor({ provider: "groq", model: "x" }).api).toBe(
+			"openai_chat",
+		);
 		const noModel = thrown(() => registry.mainModel());
 		expect([noModel.code, noModel.message]).toEqual([
 			"provider.no_model",

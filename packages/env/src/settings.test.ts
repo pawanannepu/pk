@@ -318,3 +318,44 @@ describe("mergeSettings", () => {
 		expect(mergeSettings([])).toEqual({});
 	});
 });
+
+describe("project hooks stay apart (spec 0034 AC-2)", () => {
+	test("project and local hooks go to projectHooks, user hooks stay in settings", async () => {
+		const loaded = await loadSettings(
+			input({
+				[USER_FILE]: { hooks: { turnEnd: [{ command: "notify" }] } },
+				[PROJECT_FILE]: { hooks: { beforeTool: [{ command: "guard.sh" }] } },
+				[LOCAL_FILE]: {
+					hooks: { afterTool: [{ command: "fmt", matcher: "edit_file" }] },
+				},
+			}),
+		);
+		expect(loaded.settings.hooks).toEqual({
+			turnEnd: [{ command: "notify" }],
+		});
+		expect(loaded.projectHooks).toEqual({
+			beforeTool: [{ command: "guard.sh" }],
+			afterTool: [{ command: "fmt", matcher: "edit_file" }],
+		});
+		expect(loaded.warnings).toEqual([]);
+	});
+
+	test("--no-project-settings drops project hooks", async () => {
+		const loaded = await loadSettings(
+			input(
+				{ [PROJECT_FILE]: { hooks: { beforeTool: [{ command: "x" }] } } },
+				{ skipProject: true },
+			),
+		);
+		expect(loaded.projectHooks).toBeUndefined();
+	});
+
+	test("bad project hooks are a settings error", async () => {
+		const error = await failure(
+			loadSettings(
+				input({ [PROJECT_FILE]: { hooks: { beforeTool: [{ timeout: 5 }] } } }),
+			),
+		);
+		expect(error.code).toBe("settings.invalid");
+	});
+});
