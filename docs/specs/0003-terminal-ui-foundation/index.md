@@ -1,7 +1,7 @@
 # 0003. Terminal UI foundation: a monochrome HUD with signal colors
 
 **Date**: 2026-11-22
-**Status**: In Progress
+**Status**: Accepted
 
 ## Summary
 

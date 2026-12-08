@@ -1,7 +1,7 @@
 # 0001. Build pk in TypeScript on Bun as one process with a typed event core
 
 **Date**: 2026-11-21
-**Status**: In Progress
+**Status**: Accepted
 
 ## Summary
 
