@@ -243,9 +243,11 @@ footer a:hover { color: var(--ink); text-decoration: underline; }
 						<p class="note">Update later with <code>brew upgrade pk</code>.</p>
 					</div>
 					<div class="panel" role="tabpanel" id="panel-win" aria-labelledby="tab-win" hidden>
-						<p class="os">Windows, through WSL:</p>
-						<div class="cmd"><code><span class="k">wsl</span> <span class="f">--install</span></code><button class="copy" type="button" data-copy="wsl --install" aria-label="Copy the WSL command"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg></button></div>
-						<p class="note">Run that once in PowerShell as administrator and restart. Then open Ubuntu from the Start menu and use the native install command. pk has no native Windows build.</p>
+						<p class="os">1. In PowerShell as administrator, then restart Windows:</p>
+						<div class="cmd"><code><span class="k">wsl</span> <span class="f">--install</span> <span class="f">-d</span> Ubuntu</code><button class="copy" type="button" data-copy="wsl --install -d Ubuntu" aria-label="Copy the WSL command"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg></button></div>
+						<p class="os">2. Open Ubuntu from the Start menu and run:</p>
+						<div class="cmd"><code><span class="k">curl</span> <span class="f">-fsSL</span> <span class="u">https://pawanannepu.github.io/pk/install.sh</span> | <span class="k">bash</span></code><button class="copy" type="button" data-copy="curl -fsSL https://pawanannepu.github.io/pk/install.sh | bash" aria-label="Copy the install command for Ubuntu"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg></button></div>
+						<p class="note">pk runs inside WSL 2 on Windows 10 (2004 or later) and Windows 11. Run <code>pk</code> from the Ubuntu terminal.</p>
 					</div>
 				</div>
 			</div>

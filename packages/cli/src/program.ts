@@ -1003,7 +1003,7 @@ export async function main(
 		});
 	program
 		.command("update")
-		.description("install the latest pk release (spec 0039)")
+		.description("install the latest pk release")
 		.option("--check", "only report whether a newer release exists")
 		.action(async (options: { check?: boolean }) => {
 			try {

@@ -50,6 +50,21 @@ download() {
 	fi
 }
 
+# The newest release tag (like v1.0.0), read from where /releases/latest redirects.
+# Empty when the repository has no published release.
+latest_tag() {
+	url="https://github.com/$REPO/releases/latest"
+	if command -v curl >/dev/null 2>&1; then
+		final=$(curl -fsSLI --retry 3 -o /dev/null -w '%{url_effective}' "$url" 2>/dev/null || true)
+	else
+		final=$(wget -q -S --spider --max-redirect=5 "$url" 2>&1 | awk '/^  Location: / { loc = $2 } END { print loc }' | tr -d '\r')
+	fi
+	case "$final" in
+	*/releases/tag/*) printf '%s' "${final##*/releases/tag/}" ;;
+	*) printf '' ;;
+	esac
+}
+
 sha256_of() {
 	if command -v sha256sum >/dev/null 2>&1; then
 		sha256sum "$1" | cut -d ' ' -f 1
@@ -62,16 +77,16 @@ sha256_of() {
 
 main() {
 	asset=$(detect_asset)
-	if [ -n "$VERSION" ]; then
-		base="https://github.com/$REPO/releases/download/$VERSION"
-	else
-		base="https://github.com/$REPO/releases/latest/download"
+	if [ -z "$VERSION" ]; then
+		VERSION=$(latest_tag)
+		[ -n "$VERSION" ] || die "no published release found at https://github.com/$REPO/releases. Try again once a release is out."
 	fi
+	base="https://github.com/$REPO/releases/download/$VERSION"
 	tmp=$(mktemp -d)
 	trap 'rm -rf "$tmp"' EXIT INT TERM
 
-	say "Downloading $asset${VERSION:+ $VERSION} from $REPO..."
-	download "$base/$asset" "$tmp/$asset" || die "could not download $base/$asset"
+	say "Downloading pk $VERSION ($asset) from github.com/$REPO..."
+	download "$base/$asset" "$tmp/$asset" || die "release $VERSION has no $asset. See https://github.com/$REPO/releases/tag/$VERSION"
 	download "$base/SHA256SUMS" "$tmp/SHA256SUMS" || die "could not download $base/SHA256SUMS"
 
 	expected=$(awk -v name="$asset" '$2 == name || $2 == "*" name { print $1 }' "$tmp/SHA256SUMS")

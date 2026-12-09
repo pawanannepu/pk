@@ -1,89 +1,199 @@
+<div align="center">
+
+<img src="site/favicon.svg" alt="pk" width="72" height="72">
+
 # pk
 
-pk is an open source AI coding agent for the terminal. Ask it in plain words to understand, write, change, run or check code in your current project. It reads files, edits them, runs commands and asks before doing anything risky. It works with any model provider: Anthropic, OpenAI, Gemini, xAI, Mistral, DeepSeek, OpenRouter, Groq, Together, or a local server such as Ollama or LM Studio.
+**An open source AI coding agent for your terminal. Any model, one binary.**
 
-pk ships as one standalone binary with no runtime to install.
+[Documentation](https://pawanannepu.github.io/pk/) ·
+[Releases](https://github.com/pawanannepu/pk/releases) ·
+[Changelog](CHANGELOG.md)
 
-- License: [MIT](LICENSE)
-- Built clean room: see [CLEAN_ROOM.md](CLEAN_ROOM.md)
+[![CI](https://github.com/pawanannepu/pk/actions/workflows/ci.yml/badge.svg)](https://github.com/pawanannepu/pk/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/pawanannepu/pk?sort=semver)](https://github.com/pawanannepu/pk/releases/latest)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-## Supported platforms
+</div>
 
-| System | CPUs                               | Minimum                                                  |
-| ------ | ---------------------------------- | -------------------------------------------------------- |
-| macOS  | Apple silicon (arm64), Intel (x64) | macOS 13                                                 |
-| Linux  | x64, arm64                         | glibc 2.35 (Ubuntu 22.04, Debian 12, Fedora 36 or newer) |
+pk reads your project, edits files and runs commands, and it **asks before it does anything risky**. Tell it what you want in plain words: find a bug, write a feature, explain a module, get a failing test passing.
 
-Windows is supported through WSL 2. Native Windows and musl based Linux (such as Alpine) are not supported.
+- **Bring your own model.** Anthropic, OpenAI, Gemini, xAI, Mistral, DeepSeek, OpenRouter, Groq and Together, a local model in Ollama or LM Studio, or any OpenAI compatible server.
+- **One standalone binary.** No Node, Python or other runtime to install.
+- **You stay in control.** Five permission modes, from asking before every edit to running freely inside a sandbox.
+- **Scriptable.** `pk -p` runs one prompt without the screen, with JSON output and clear exit codes for CI.
 
 ## Install
 
-Docs: [pawanannepu.github.io/pk](https://pawanannepu.github.io/pk/)
-
-**Native install (recommended)**, on macOS, Linux and WSL:
+**macOS, Linux and WSL (recommended)**
 
 ```sh
 curl -fsSL https://pawanannepu.github.io/pk/install.sh | bash
 ```
 
-**Homebrew**, on macOS and Linux:
+**Homebrew** (macOS and Linux)
 
 ```sh
 brew install pawanannepu/tap/pk
 ```
 
-**Windows**: pk has no native Windows build. Install WSL (`wsl --install` in PowerShell as administrator), open Ubuntu, and use the native install command.
+**Windows**
 
-The install script picks the binary for your machine, checks its SHA 256 checksum against the release's `SHA256SUMS`, and installs `pk` into `~/.local/bin`. You can change it with these variables:
+pk runs on Windows through WSL 2. In PowerShell as administrator, run this once and restart Windows:
 
-- `PK_INSTALL_DIR=/usr/local/bin` installs somewhere else.
-- `PK_VERSION=v0.1.0` installs a given release instead of the latest.
-
-If `~/.local/bin` is not on your `PATH`, the script prints the line to add to your shell profile.
-
-You can also download a binary from the releases page yourself, check it with `shasum -a 256 -c SHA256SUMS --ignore-missing`, make it executable and put it on your `PATH`. On macOS, if the release is not signed yet, clear the download quarantine with `xattr -d com.apple.quarantine pk`.
-
-## Sign in
-
-pk needs an API key for at least one provider. Either sign in once:
-
-```sh
-pk login            # pick a provider and paste a key; it is kept in your system keychain
+```powershell
+wsl --install -d Ubuntu
 ```
 
-or set the provider's key in your environment:
+Then open **Ubuntu** from the Start menu and run the install command:
 
 ```sh
-export ANTHROPIC_API_KEY=...   # or OPENAI_API_KEY, GEMINI_API_KEY, XAI_API_KEY, MISTRAL_API_KEY,
-                               # DEEPSEEK_API_KEY, OPENROUTER_API_KEY, GROQ_API_KEY, TOGETHER_API_KEY
+curl -fsSL https://pawanannepu.github.io/pk/install.sh | bash
 ```
 
-Local servers (Ollama on port 11434, LM Studio on port 1234) need no key. `pk logout` removes a saved key.
+<details>
+<summary>What the install script does, and its options</summary>
 
-## Your first task
+<br>
+
+The script finds the newest release, downloads the binary for your system and CPU, and checks it against the release's `SHA256SUMS`. If the checksum does not match, it installs nothing. Otherwise it puts `pk` in `~/.local/bin`, and if that folder is not on your `PATH`, it prints the line to add to your shell profile.
+
+| Variable         | Default            | Effect                                     |
+| ---------------- | ------------------ | ------------------------------------------ |
+| `PK_INSTALL_DIR` | `~/.local/bin`     | Where to put the `pk` binary               |
+| `PK_VERSION`     | the latest release | A release tag to install, such as `v1.0.0` |
 
 ```sh
-cd your-project
+curl -fsSL https://pawanannepu.github.io/pk/install.sh | PK_VERSION=v1.0.0 bash
+```
+
+To install by hand, download your platform's binary and `SHA256SUMS` from the [releases page](https://github.com/pawanannepu/pk/releases), then:
+
+```sh
+shasum -a 256 -c SHA256SUMS --ignore-missing
+chmod +x pk-darwin-arm64 && mv pk-darwin-arm64 ~/.local/bin/pk
+```
+
+On macOS, if a binary you downloaded in a browser is blocked, run `xattr -d com.apple.quarantine ~/.local/bin/pk`.
+
+</details>
+
+## Quick start
+
+**1. Add a key** for any provider. pk keeps it in your system keychain (the macOS Keychain, or the Secret Service on Linux), never in a file:
+
+```sh
+pk login
+```
+
+Or set the provider's environment variable instead, such as `ANTHROPIC_API_KEY`.
+
+**2. Start pk** in your project:
+
+```sh
+cd my-project
 pk
 ```
 
-Type what you want, for example `find why the date parser fails on leap years and fix it`, and press Enter. pk explores the code, proposes changes and asks before it edits files or runs commands. Useful keys and commands:
+**3. Ask for something:**
 
-- `Shift+Tab` switches permission mode: `normal` (ask before edits and commands), `accept_edits` (edit without asking) and `plan` (read only).
-- `Esc` stops the current reply. `Ctrl+C` or `/exit` quits.
-- `/help` lists every command. `/model` switches models, `/cost` shows what you spent, `/compact` summarizes a long conversation, `/resume` reopens an earlier session, `/clear` starts over.
+```text
+> find why the date parser fails on leap years and fix it
+```
+
+pk searches the code, explains what it found, shows each edit as a diff, and asks before it changes a file or runs a command.
+
+## Usage
+
+### Keys and slash commands
+
+| Key or command      | What it does                                             |
+| ------------------- | -------------------------------------------------------- |
+| `Shift+Tab`         | Switch permission mode                                   |
+| `Esc`               | Stop the current reply                                   |
+| `/model`            | Pick a model                                             |
+| `/effort`           | Set how hard the model thinks                            |
+| `/resume`           | Reopen an earlier session                                |
+| `/compact`          | Summarize a long conversation to free up context         |
+| `/undo`             | Restore the files pk changed to before an earlier prompt |
+| `/cost`             | Show what this session has spent                         |
+| `/clear`            | Start a fresh conversation                               |
+| `/help`             | List every command                                       |
+| `/exit` or `Ctrl+C` | Quit                                                     |
+
+### Command line
+
+```sh
+pk                                       # open the interactive screen
+pk -c                                    # continue this project's newest session
+pk --resume                              # pick a session to resume
+pk --model anthropic/claude-sonnet-5-5   # use this model for this run
+pk --effort high                         # low, medium, high, xhigh or max
+pk --mode plan                           # start in a permission mode
+pk login [provider]                      # save a provider's API key
+pk logout <provider>                     # remove a saved key
+pk update                                # install the latest release
+```
+
+Run `pk --help` for the full list.
+
+### Permission modes
+
+| Mode               | Behavior                                                                                  |
+| ------------------ | ----------------------------------------------------------------------------------------- |
+| `manual` (default) | Asks before edits and most commands                                                       |
+| `accept_edits`     | Edits project files without asking                                                        |
+| `plan`             | Explores and presents a plan before editing                                               |
+| `auto`             | Runs what it judges lower risk, blocks the rest, rarely asks                              |
+| `skip_all`         | Runs everything without asking. Only with `--dangerously-skip-permissions`, for sandboxes |
+
+### Headless mode
+
+`pk -p` runs one prompt without the screen and prints the answer. It never waits for a person: any action your rules or `--allow` do not permit is denied.
+
+```sh
+pk -p "add a test for the empty input case" --allow "bash(bun test)" --output-format json
+echo "explain src/main.ts" | pk -p
+```
+
+| Exit code | Meaning                  |
+| --------- | ------------------------ |
+| `0`       | Done                     |
+| `1`       | Error                    |
+| `2`       | Usage error              |
+| `3`       | Stopped at `--max-turns` |
+| `4`       | An action was denied     |
+| `124`     | Stopped at `--timeout`   |
+
+The JSON output is described by [schemas/headless-result.schema.json](schemas/headless-result.schema.json).
 
 ## Models and providers
 
-Choose the main model with `/model`, with `pk --model anthropic/claude-sonnet-5-5` for one run, or in your settings:
+| Provider      | ID           | Key variable             |
+| ------------- | ------------ | ------------------------ |
+| Anthropic     | `anthropic`  | `ANTHROPIC_API_KEY`      |
+| OpenAI        | `openai`     | `OPENAI_API_KEY`         |
+| Google Gemini | `gemini`     | `GEMINI_API_KEY`         |
+| xAI           | `xai`        | `XAI_API_KEY`            |
+| Mistral       | `mistral`    | `MISTRAL_API_KEY`        |
+| DeepSeek      | `deepseek`   | `DEEPSEEK_API_KEY`       |
+| OpenRouter    | `openrouter` | `OPENROUTER_API_KEY`     |
+| Groq          | `groq`       | `GROQ_API_KEY`           |
+| Together AI   | `together`   | `TOGETHER_API_KEY`       |
+| Ollama        | `ollama`     | None (`localhost:11434`) |
+| LM Studio     | `lmstudio`   | None (`localhost:1234`)  |
 
-```json
-{
-	"model": { "main": "openai/gpt-5.2" }
-}
-```
+Models are named `provider/model`, for example `anthropic/claude-sonnet-5-5`. Choose one with `/model`, with `--model` for a single run, or in your settings.
 
-Settings live in `~/.pk/settings.json` on macOS and `~/.config/pk/settings.json` on Linux. A project can add `.pk/settings.json` (shared) and `.pk/settings.local.json` (yours only). Any OpenAI compatible server can be added under `providers`:
+## Configuration
+
+pk reads settings from these files, in order, with later ones taking precedence:
+
+1. Your user settings: `~/.pk/settings.json` on macOS, `~/.config/pk/settings.json` on Linux
+2. `.pk/settings.json` in the project (shared with your team)
+3. `.pk/settings.local.json` in the project (yours only)
+
+Command line flags override all three. For example, to add any OpenAI compatible server:
 
 ```json
 {
@@ -94,45 +204,50 @@ Settings live in `~/.pk/settings.json` on macOS and `~/.config/pk/settings.json`
 }
 ```
 
-The full settings format is published as a JSON Schema in [schemas/settings.schema.json](schemas/settings.schema.json).
+The full format is published as a JSON Schema in [schemas/settings.schema.json](schemas/settings.schema.json), so your editor can complete and check it.
 
-## Headless mode
+## Platforms
 
-Run one prompt without the screen, for scripts and CI:
+| System  | CPU                  | Minimum                                                  |
+| ------- | -------------------- | -------------------------------------------------------- |
+| macOS   | Apple silicon, Intel | macOS 13                                                 |
+| Linux   | x64, arm64           | glibc 2.35 (Ubuntu 22.04, Debian 12, Fedora 36 or newer) |
+| Windows | x64, arm64           | Through WSL 2                                            |
 
-```sh
-pk -p "add a test for the empty input case" --allow "bash(bun test)" --output-format json
-echo "explain src/main.ts" | pk -p
-```
-
-Headless runs never wait for a person: anything not allowed by your rules or `--allow` is denied. `--max-turns` and `--timeout` bound the run. The JSON output format is described in [schemas/headless-result.schema.json](schemas/headless-result.schema.json). Exit codes: 0 done, 1 error, 2 usage error, 3 turn limit, 4 denied, 124 timeout.
-
-## Sessions
-
-Every conversation is saved under pk's data folder. `pk -c` continues the newest session in this project; `pk --resume` lets you pick one, or `pk --resume <id>` opens one directly.
+Native Windows and musl based Linux distributions (such as Alpine) are not supported.
 
 ## Update and uninstall
 
 pk checks for a new release once a day and tells you when one is out.
 
-- Installed with the script: `pk update`
-- Installed with Homebrew: `brew upgrade pk`
+| Installed with | Update            | Uninstall            |
+| -------------- | ----------------- | -------------------- |
+| Install script | `pk update`       | `rm ~/.local/bin/pk` |
+| Homebrew       | `brew upgrade pk` | `brew uninstall pk`  |
 
-To uninstall, first remove saved keys with `pk logout <provider>`, then delete the binary (`rm ~/.local/bin/pk`, or `brew uninstall pk`). Settings and sessions live in `~/.pk` on macOS, and in `~/.config/pk`, `~/.local/state/pk` and `~/.cache/pk` on Linux.
+Before uninstalling, run `pk logout <provider>` for each provider to remove its key from your keychain. Settings and sessions live in `~/.pk` on macOS, and in `~/.config/pk`, `~/.local/state/pk` and `~/.cache/pk` on Linux.
 
 ## Building from source
 
-You need [Bun](https://bun.sh) 1.4.4.
+Requires [Bun](https://bun.sh) 1.4.4.
 
 ```sh
+git clone https://github.com/pawanannepu/pk.git
+cd pk
 bun install --frozen-lockfile
-bun run dev           # run pk from source
-bun run build         # compile dist/pk-<os>-<arch>
-bun run check         # lint, type check, boundaries, schemas and tests
+bun run dev        # run pk from source
+bun run build      # compile a standalone binary into dist/
+bun run check      # lint, type check, boundary check and tests
 ```
-
-`bun run bench run --pk dist/pk-darwin-arm64 --config bench/configs/sonnet.json` runs the pk-bench task suite against a model (it calls the real provider and costs money).
 
 ## Contributing
 
-Design decisions live in [docs/specs](docs/specs/), and the plan in [docs/scope](docs/scope/). Read [AGENTS.md](AGENTS.md) for the project's rules. A change is ready when `bun run check` passes. Keep to the [clean room statement](CLEAN_ROOM.md).
+Contributions are welcome.
+
+- **Before you start:** read [AGENTS.md](AGENTS.md) for the project's rules. Design decisions live in [docs/specs](docs/specs/).
+- **When it's ready:** a change is ready for review when `bun run check` passes.
+- **Clean room:** pk is built clean room, and every change must follow [CLEAN_ROOM.md](CLEAN_ROOM.md).
+
+## License
+
+[MIT](LICENSE). Third party licenses are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
