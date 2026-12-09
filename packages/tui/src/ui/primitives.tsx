@@ -22,7 +22,16 @@ export function Words(props: { tone: TextToken; children: string | number }) {
 
 /** Glyphs and rules: decoration tokens plus `bracket` and the signal colors. */
 export function Decor(props: {
-	tone: DecorToken | "bracket" | "amber" | "green" | "red" | "textDim";
+	tone:
+		| DecorToken
+		| "bracket"
+		| "amber"
+		| "green"
+		| "red"
+		| "violet"
+		| "accent"
+		| "accentAlt"
+		| "textDim";
 	children: string;
 }) {
 	const style = useStyle();
@@ -206,7 +215,7 @@ export function Lamp(props: {
 
 /** A legend marker: a `■` in a signal or neutral tone, then its value. */
 export function Marker(props: {
-	tone: "bracket" | "amber" | "red";
+	tone: "bracket" | "amber" | "red" | "accent";
 	value: string;
 }) {
 	const g = useHud().glyphs;

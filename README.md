@@ -14,15 +14,27 @@ pk ships as one standalone binary with no runtime to install.
 | macOS  | Apple silicon (arm64), Intel (x64) | macOS 13                                                 |
 | Linux  | x64, arm64                         | glibc 2.35 (Ubuntu 22.04, Debian 12, Fedora 36 or newer) |
 
-Windows and musl based Linux (such as Alpine) are not supported.
+Windows is supported through WSL 2. Native Windows and musl based Linux (such as Alpine) are not supported.
 
 ## Install
 
+Docs: [pawanannepu.github.io/pk](https://pawanannepu.github.io/pk/)
+
+**Native install (recommended)**, on macOS, Linux and WSL:
+
 ```sh
-curl -fsSL https://raw.githubusercontent.com/OWNER/pk/main/install.sh | sh
+curl -fsSL https://pawanannepu.github.io/pk/install.sh | bash
 ```
 
-The script picks the binary for your machine, checks its SHA 256 checksum against the release's `SHA256SUMS`, and installs `pk` into `~/.local/bin`. You can change it with these variables:
+**Homebrew**, on macOS and Linux:
+
+```sh
+brew install pawanannepu/tap/pk
+```
+
+**Windows**: pk has no native Windows build. Install WSL (`wsl --install` in PowerShell as administrator), open Ubuntu, and use the native install command.
+
+The install script picks the binary for your machine, checks its SHA 256 checksum against the release's `SHA256SUMS`, and installs `pk` into `~/.local/bin`. You can change it with these variables:
 
 - `PK_INSTALL_DIR=/usr/local/bin` installs somewhere else.
 - `PK_VERSION=v0.1.0` installs a given release instead of the latest.
@@ -98,6 +110,15 @@ Headless runs never wait for a person: anything not allowed by your rules or `--
 ## Sessions
 
 Every conversation is saved under pk's data folder. `pk -c` continues the newest session in this project; `pk --resume` lets you pick one, or `pk --resume <id>` opens one directly.
+
+## Update and uninstall
+
+pk checks for a new release once a day and tells you when one is out.
+
+- Installed with the script: `pk update`
+- Installed with Homebrew: `brew upgrade pk`
+
+To uninstall, first remove saved keys with `pk logout <provider>`, then delete the binary (`rm ~/.local/bin/pk`, or `brew uninstall pk`). Settings and sessions live in `~/.pk` on macOS, and in `~/.config/pk`, `~/.local/state/pk` and `~/.cache/pk` on Linux.
 
 ## Building from source
 

@@ -32,6 +32,12 @@ import {
 	suggest,
 } from "./commands/registry.ts";
 import { decideCopy } from "./copy.ts";
+import {
+	type EffortBarResult,
+	type EffortBarState,
+	effortKey,
+	openEffortBar,
+} from "./effort-bar.ts";
 import { ASCII_GLYPHS, glyphSet } from "./glyphs.ts";
 import { createHighlighter } from "./highlight.ts";
 import {
@@ -47,12 +53,17 @@ import {
 	BOTTOM_PANEL_MAX_RATIO,
 	COPY_FLASH_MS,
 	COPY_MAX_CHARS,
-	GLOBE_FRAME_MS,
-	HERO_RUN_MS,
 	PERMISSION_GUARD_MS,
 	SPINNER_INTERVAL_MS,
 } from "./hud-constants.ts";
+import { cursorOn, ICON_BLINK_MS } from "./icon.ts";
 import { layoutFor, MIN_HEIGHT, MIN_WIDTH, RAIL_GAP } from "./layout.ts";
+import {
+	expandPasteTokens,
+	PASTE_COLLAPSE_CHARS,
+	PASTE_COLLAPSE_LINES,
+	pasteToken,
+} from "./paste.ts";
 import {
 	cleanNote,
 	NOTE_MAX_CHARS,
@@ -67,13 +78,22 @@ import {
 	resolveTheme,
 	terminalColorCapabilities,
 } from "./theme.ts";
+import { BusyLine } from "./ui/busy.tsx";
+import { createChats } from "./ui/chats.tsx";
 import {
+	filterPick,
 	PickPanel,
 	type PickState,
 	SecretPanel,
 	Suggestions,
 } from "./ui/command-ui.tsx";
 import { type Hud, HudProvider } from "./ui/context.tsx";
+import { EffortBar } from "./ui/effort-bar.tsx";
+import {
+	createExplorer,
+	type FilePreview,
+	PreviewPane,
+} from "./ui/explorer.tsx";
 import { Footer } from "./ui/footer.tsx";
 import { Header } from "./ui/header.tsx";
 import { HERO_MIN_COLS, HERO_MIN_ROWS, Hero, TooSmall } from "./ui/hero.tsx";
@@ -168,36 +188,77 @@ export function TuiApp(props: { options: TuiOptions; store?: HudStore }) {
 		}),
 	);
 	const centerHeight = () => Math.max(1, dims().height - CHROME_ROWS);
+
+	// The rails you can work in (Ctrl+E files, Ctrl+S chats); the input has the keys otherwise.
+	const explorer = createExplorer(options.workspace, options.logger);
+	const chats = createChats(options.chats, options.logger);
+	const [railFocus, setRailFocus] = createSignal<"files" | "chats" | undefined>(
+		undefined,
+	);
+	onMount(() => {
+		explorer.start();
+		chats.refresh();
+	});
+	// After each turn (and after /clear or a resume) the chat list and open folders are read again.
+	createEffect(
+		on(
+			() => [state().turn.status, state().hasMessage] as const,
+			([status]) => {
+				if (status !== "idle") return;
+				chats.refresh();
+				explorer.refresh();
+			},
+			{ defer: true },
+		),
+	);
+	createEffect(
+		on(
+			() => layout().left || layout().right,
+			(room) => {
+				if (!room && railFocus() === "files") setRailFocus(undefined);
+			},
+		),
+	);
+	createEffect(
+		on(
+			() => layout().right,
+			(right) => {
+				if (!right && railFocus() === "chats") setRailFocus(undefined);
+			},
+		),
+	);
 	const bottomMax = () =>
 		Math.max(3, Math.floor(centerHeight() * BOTTOM_PANEL_MAX_RATIO));
 
-	// The hero (AC-16): the globe turns until the first message, for at most HERO_RUN_MS. Start
-	// notices and the skip all line show under it (spec 0006 AC-11).
+	// The hero (AC-16): pk's icon until the first message, its cursor blinking every ICON_BLINK_MS on
+	// one timer aligned to the blink, for as long as it shows. Start notices and the skip all line
+	// show under it (spec 0006 AC-11).
 	const heroVisible = () => !state().hasMessage;
 	const transcriptRows = () => centerHeight() - 3;
-	const globeMode = () =>
+	const artMode = () =>
 		glyphs !== ASCII_GLYPHS &&
 		transcriptRows() >= HERO_MIN_ROWS &&
 		layout().centerWidth >= HERO_MIN_COLS;
-	const heroTurning = createMemo(
-		() => heroVisible() && globeMode() && !state().heroStopped,
-	);
-	const [rotation, setRotation] = createSignal(0);
-	const heroStart = clock.now();
+	const heroShowing = createMemo(() => heroVisible() && artMode());
+	const [heroNow, setHeroNow] = createSignal(clock.now());
 	createEffect(
-		on(heroTurning, (turning) => {
-			if (!turning) return;
-			const spin = clock.setInterval(
-				() => setRotation((r) => (r + 3) % 360),
-				GLOBE_FRAME_MS,
-			);
-			const stop = clock.setTimeout(
-				() => store.dispatch({ type: "ui_hero_timeout" }),
-				Math.max(0, HERO_RUN_MS - (clock.now() - heroStart)),
+		on(heroShowing, (showing) => {
+			if (!showing) return;
+			setHeroNow(clock.now());
+			let tick: ReturnType<typeof clock.setInterval> | undefined;
+			const align = clock.setTimeout(
+				() => {
+					setHeroNow(clock.now());
+					tick = clock.setInterval(
+						() => setHeroNow(clock.now()),
+						ICON_BLINK_MS,
+					);
+				},
+				ICON_BLINK_MS - (clock.now() % ICON_BLINK_MS) + 5,
 			);
 			onCleanup(() => {
-				clock.clearInterval(spin);
-				clock.clearTimeout(stop);
+				clock.clearTimeout(align);
+				if (tick !== undefined) clock.clearInterval(tick);
 			});
 		}),
 	);
@@ -317,12 +378,40 @@ export function TuiApp(props: { options: TuiOptions; store?: HudStore }) {
 		setPick(undefined);
 		resolve?.(value);
 	};
+	// The effort bar (spec 0045 AC-9): its state, and the command waiting on it.
+	const [effortBar, setEffortBar] = createSignal<EffortBarState | undefined>(
+		undefined,
+	);
+	let effortResolve: ((value: EffortBarResult | undefined) => void) | undefined;
+	const closeEffortBar = (value: EffortBarResult | undefined) => {
+		const resolve = effortResolve;
+		effortResolve = undefined;
+		setEffortBar(undefined);
+		resolve?.(value);
+	};
 	// The masked secret field (spec 0017 AC-5): the text lives only in this closure, the length in a signal.
+	// `ask` reuses it unmasked: then the text is shown as typed.
 	const [secret, setSecret] = createSignal<
-		{ readonly title: string; readonly length: number } | undefined
+		| {
+				readonly title: string;
+				readonly length: number;
+				readonly shown?: string;
+		  }
+		| undefined
 	>(undefined);
 	let secretText = "";
+	let secretMasked = true;
 	let secretResolve: ((value: string | undefined) => void) | undefined;
+	const syncSecret = () =>
+		setSecret((s) =>
+			s === undefined
+				? s
+				: {
+						title: s.title,
+						length: [...secretText].length,
+						...(secretMasked ? {} : { shown: secretText }),
+					},
+		);
 	const closeSecret = (value: string | undefined) => {
 		const resolve = secretResolve;
 		secretResolve = undefined;
@@ -334,18 +423,48 @@ export function TuiApp(props: { options: TuiOptions; store?: HudStore }) {
 		const clean = text.replace(/[\r\n\t]/g, "");
 		if (clean === "" || secret() === undefined) return;
 		secretText += clean;
-		setSecret((s) =>
-			s === undefined ? s : { ...s, length: [...secretText].length },
-		);
+		syncSecret();
 	};
+	// Big pastes (spec: chat input) collapse into a `[Pasted text #n +N lines]` token in the input;
+	// the real text goes in its place when the prompt is sent.
+	let pasteSeq = 0;
+	let pastes = new Map<number, string>();
 	usePaste((event) => {
-		if (secret() === undefined) return;
+		if (secret() !== undefined) {
+			event.preventDefault();
+			addSecret(new TextDecoder().decode(event.bytes));
+			return;
+		}
+		const text = new TextDecoder().decode(event.bytes).replace(/\r\n?/g, "\n");
+		const picking = pick();
+		if (picking !== undefined) {
+			event.preventDefault();
+			const first = text.split("\n")[0] ?? "";
+			setPick({
+				...picking,
+				query: (picking.query ?? "") + first,
+				selected: 0,
+			});
+			return;
+		}
+		if (head() !== undefined || railFocus() !== undefined) return;
+		const lines = text.split("\n").length;
+		if (lines < PASTE_COLLAPSE_LINES && text.length < PASTE_COLLAPSE_CHARS) {
+			return;
+		}
 		event.preventDefault();
-		addSecret(new TextDecoder().decode(event.bytes));
+		pasteSeq += 1;
+		pastes = new Map(pastes).set(pasteSeq, text);
+		textarea?.insertText(pasteToken(pasteSeq, lines));
 	});
+	/** The prompt with every paste token put back as the text it stands for. */
+	const expandPastes = (text: string): string =>
+		pastes.size === 0 ? text : expandPasteTokens(text, pastes);
 	onCleanup(() => closeSecret(undefined));
-	/** A pick list or the secret field holds the keys in place of the input. */
-	const modal = () => pick() !== undefined || secret() !== undefined;
+	onCleanup(() => closeEffortBar(undefined));
+	/** A pick list, the secret field or the effort bar holds the keys in place of the input. */
+	const modal = () =>
+		pick() !== undefined || secret() !== undefined || effortBar() !== undefined;
 	const commandContext: CommandContext = {
 		print: (title, lines) =>
 			store.dispatch({ type: "ui_output", title, lines }),
@@ -365,7 +484,25 @@ export function TuiApp(props: { options: TuiOptions; store?: HudStore }) {
 				closePick(undefined);
 				secretResolve = resolve;
 				secretText = "";
+				secretMasked = true;
 				setSecret({ title, length: 0 });
+			}),
+		ask: (title) =>
+			new Promise<string | undefined>((resolve) => {
+				closeSecret(undefined);
+				closePick(undefined);
+				secretResolve = resolve;
+				secretText = "";
+				secretMasked = false;
+				setSecret({ title, length: 0, shown: "" });
+			}),
+		effort: (input) =>
+			new Promise<EffortBarResult | undefined>((resolve) => {
+				closeEffortBar(undefined);
+				closeSecret(undefined);
+				closePick(undefined);
+				effortResolve = resolve;
+				setEffortBar(openEffortBar(input));
 			}),
 		running: () => state().turn.status === "running",
 		session: options.session,
@@ -419,8 +556,9 @@ export function TuiApp(props: { options: TuiOptions; store?: HudStore }) {
 		if (start !== undefined) runCommand(start.name, start.args);
 	});
 
-	const submit = (text: string) => {
+	const submit = (typed: string) => {
 		if (state().permissions.length > 0 || modal()) return;
+		const text = expandPastes(typed);
 		// A trailing `\` continues the line in any terminal (spec 0014 AC-1).
 		const continued = continuedLine(text);
 		if (continued !== undefined) {
@@ -441,6 +579,192 @@ export function TuiApp(props: { options: TuiOptions; store?: HudStore }) {
 		remember(text);
 		sendPrompt(text);
 		textarea?.setText("");
+		pastes = new Map();
+	};
+
+	/** Runs a command picked from the suggestion list, with no arguments. */
+	const runSuggestion = (name: string) => {
+		if (state().permissions.length > 0 || modal()) return;
+		remember(`/${name}`);
+		textarea?.setText("");
+		setInputText("");
+		runCommand(name, "");
+	};
+
+	/** Puts `@path ` at the end of the prompt and gives the keys back to the input. */
+	const mention = (path: string) => {
+		const text = textarea?.plainText ?? "";
+		const next = `${text}${text === "" || text.endsWith(" ") ? "" : " "}@${path} `;
+		textarea?.setText(next);
+		textarea?.gotoBufferEnd();
+		setInputText(next);
+		explorer.closePreview();
+		setRailFocus(undefined);
+	};
+
+	/** Runs what the selected chats row asks for. */
+	const runChatAction = () => {
+		const action = chats.action();
+		switch (action.kind) {
+			case "new":
+				setRailFocus(undefined);
+				runCommand("clear", "");
+				return;
+			case "open":
+				if (state().turn.status === "running") {
+					commandContext.notice(
+						"warning",
+						"Wait for the turn to end, or press Esc, then open another chat.",
+					);
+					return;
+				}
+				setRailFocus(undefined);
+				void options.chats
+					?.open(action.id)
+					.then(() => chats.refresh())
+					.catch((error: unknown) =>
+						commandContext.notice(
+							"warning",
+							`Could not open that chat: ${error instanceof Error ? error.message : String(error)}`,
+						),
+					);
+				return;
+			case "none":
+				setRailFocus(undefined);
+				return;
+			default: {
+				const unreachable: never = action;
+				return unreachable;
+			}
+		}
+	};
+
+	/** Keys while the file explorer has focus. True when the key was used. */
+	const explorerKey = (key: KeyEvent): boolean => {
+		const page = Math.max(1, centerHeight() - 6);
+		if (explorer.preview() !== undefined) {
+			switch (key.name) {
+				case "escape":
+					explorer.closePreview();
+					return true;
+				case "up":
+				case "k":
+					explorer.scrollPreview(-1);
+					return true;
+				case "down":
+				case "j":
+					explorer.scrollPreview(1);
+					return true;
+				case "pageup":
+					explorer.scrollPreview(-page);
+					return true;
+				case "pagedown":
+				case "space":
+					explorer.scrollPreview(page);
+					return true;
+				default:
+					break;
+			}
+		}
+		if (key.sequence === "@" || key.name === "i") {
+			const path = explorer.preview()?.path ?? explorer.selectedPath();
+			if (path !== undefined) mention(path);
+			return true;
+		}
+		switch (key.name) {
+			case "escape":
+				setRailFocus(undefined);
+				return true;
+			case "up":
+			case "k":
+				explorer.move(-1);
+				return true;
+			case "down":
+			case "j":
+				explorer.move(1);
+				return true;
+			case "pageup":
+				explorer.move(-page);
+				return true;
+			case "pagedown":
+				explorer.move(page);
+				return true;
+			case "home":
+				explorer.moveTo(0);
+				return true;
+			case "end":
+				explorer.moveTo(Number.MAX_SAFE_INTEGER);
+				return true;
+			case "return":
+			case "kpenter":
+			case "space":
+				explorer.activate();
+				return true;
+			case "right":
+			case "l":
+				explorer.expand();
+				return true;
+			case "left":
+			case "h":
+				explorer.collapse();
+				return true;
+			case "tab":
+				if (layout().right) setRailFocus("chats");
+				return true;
+			default:
+				return true;
+		}
+	};
+
+	/** Keys while the chats rail has focus. */
+	const chatsKey = (key: KeyEvent): boolean => {
+		switch (key.name) {
+			case "escape":
+				setRailFocus(undefined);
+				return true;
+			case "up":
+			case "k":
+				chats.move(-1);
+				return true;
+			case "down":
+			case "j":
+				chats.move(1);
+				return true;
+			case "home":
+				chats.moveTo(0);
+				return true;
+			case "end":
+				chats.moveTo(Number.MAX_SAFE_INTEGER);
+				return true;
+			case "n":
+				chats.moveTo(0);
+				runChatAction();
+				return true;
+			case "return":
+			case "kpenter":
+			case "space":
+				runChatAction();
+				return true;
+			case "tab":
+				if (layout().left || layout().right) setRailFocus("files");
+				return true;
+			default:
+				return true;
+		}
+	};
+
+	const onExplorerClick = (index: number) => {
+		if (head() !== undefined || modal()) return;
+		setRailFocus("files");
+		explorer.moveTo(index);
+		explorer.activate();
+	};
+	const onChatClick = (index: number) => {
+		if (head() !== undefined || modal()) return;
+		const same = railFocus() === "chats" && chats.cursor() === index;
+		setRailFocus("chats");
+		chats.moveTo(index);
+		if (same) runChatAction();
 	};
 
 	const take = (key: KeyEvent) => {
@@ -492,6 +816,15 @@ export function TuiApp(props: { options: TuiOptions; store?: HudStore }) {
 	onCleanup(() => {
 		if (flashTimer !== undefined) clock.clearTimeout(flashTimer);
 	});
+	/** A short footer message that fades: never a transcript notice, so repeats cannot pile up. */
+	const showFlash = (text: string): void => {
+		setFlash(text);
+		if (flashTimer !== undefined) clock.clearTimeout(flashTimer);
+		flashTimer = clock.setTimeout(() => {
+			flashTimer = undefined;
+			setFlash(undefined);
+		}, COPY_FLASH_MS);
+	};
 	useSelectionHandler((selection) => {
 		const text = selection.getSelectedText();
 		const inTmux = (options.env.TMUX ?? "") !== "";
@@ -529,12 +862,7 @@ export function TuiApp(props: { options: TuiOptions; store?: HudStore }) {
 				return;
 			case "send": {
 				if (!copy(decision.text)) return;
-				setFlash(`copy sent (${[...decision.text].length} chars)`);
-				if (flashTimer !== undefined) clock.clearTimeout(flashTimer);
-				flashTimer = clock.setTimeout(() => {
-					flashTimer = undefined;
-					setFlash(undefined);
-				}, COPY_FLASH_MS);
+				showFlash(`copy sent (${[...decision.text].length} chars)`);
 				return;
 			}
 			default: {
@@ -567,9 +895,7 @@ export function TuiApp(props: { options: TuiOptions; store?: HudStore }) {
 			else if (key.name === "return") closeSecret(secretText);
 			else if (key.name === "backspace") {
 				secretText = [...secretText].slice(0, -1).join("");
-				setSecret((s) =>
-					s === undefined ? s : { ...s, length: [...secretText].length },
-				);
+				syncSecret();
 			} else if (
 				!key.ctrl &&
 				!key.meta &&
@@ -579,22 +905,95 @@ export function TuiApp(props: { options: TuiOptions; store?: HudStore }) {
 				addSecret(key.sequence);
 			return;
 		}
+		// The effort bar takes every key but Ctrl+C and Ctrl+Z (spec 0045 AC-10, AC-11).
+		const bar = effortBar();
+		if (bar !== undefined) {
+			take(key);
+			const outcome = effortKey(bar, key.name);
+			if (outcome.kind === "move") setEffortBar(outcome.state);
+			else if (outcome.kind === "close") closeEffortBar(outcome.result);
+			return;
+		}
 		// An open pick list takes every key but Ctrl+C and Ctrl+Z (spec 0012).
 		const picking = pick();
 		if (picking !== undefined) {
 			take(key);
-			const count = picking.options.length;
-			if (key.name === "escape") closePick(undefined);
-			else if (key.name === "up" && count > 0)
+			const visible = filterPick(picking.options, picking.query);
+			const count = visible.length;
+			const query = picking.query ?? "";
+			if (key.name === "escape") {
+				if (query !== "") setPick({ ...picking, query: "", selected: 0 });
+				else closePick(undefined);
+			} else if (key.name === "up" && count > 0)
 				setPick({
 					...picking,
 					selected: (picking.selected - 1 + count) % count,
 				});
 			else if (key.name === "down" && count > 0)
 				setPick({ ...picking, selected: (picking.selected + 1) % count });
-			else if (key.name === "return" && count > 0)
-				closePick(picking.options[picking.selected]?.value);
+			else if (key.name === "pageup" && count > 0)
+				setPick({ ...picking, selected: Math.max(0, picking.selected - 10) });
+			else if (key.name === "pagedown" && count > 0)
+				setPick({
+					...picking,
+					selected: Math.min(count - 1, picking.selected + 10),
+				});
+			else if ((key.name === "return" || key.name === "kpenter") && count > 0)
+				closePick(visible[picking.selected]?.value);
+			else if (key.name === "backspace" && query !== "")
+				setPick({
+					...picking,
+					query: [...query].slice(0, -1).join(""),
+					selected: 0,
+				});
+			else if (
+				!key.ctrl &&
+				!key.meta &&
+				key.sequence.length === 1 &&
+				key.sequence >= " "
+			)
+				setPick({ ...picking, query: query + key.sequence, selected: 0 });
 			return;
+		}
+		// The rails: Ctrl+E (or F3) for files, Ctrl+S (or F4) for chats; again or Esc gives keys back.
+		if (head() === undefined) {
+			const wantFiles = (key.ctrl && key.name === "e") || key.name === "f3";
+			const wantChats = (key.ctrl && key.name === "s") || key.name === "f4";
+			if (wantFiles || wantChats) {
+				take(key);
+				const target = wantFiles ? "files" : "chats";
+				if (railFocus() === target) {
+					setRailFocus(undefined);
+					return;
+				}
+				if (railsHidden()) setRailsHidden(false);
+				const room = layoutFor({
+					width: dims().width,
+					height: dims().height,
+					railsHidden: false,
+				});
+				// Narrower than both rails: files borrow the right rail's place, so nothing is lost.
+				if (!room.left && !room.right) {
+					showFlash("widen to 100 columns for the rails");
+					return;
+				}
+				setRailFocus(target);
+				if (target === "files") explorer.start();
+				else chats.refresh();
+				return;
+			}
+			const focus = railFocus();
+			if (
+				focus !== undefined &&
+				!key.ctrl &&
+				!key.meta &&
+				!(key.name === "tab" && key.shift)
+			) {
+				if (focus === "files" ? explorerKey(key) : chatsKey(key)) {
+					take(key);
+					return;
+				}
+			}
 		}
 		// The suggestion list (spec 0012 AC-4): Up, Down and Tab while it shows; Esc closes it.
 		const shown = suggestions();
@@ -617,6 +1016,13 @@ export function TuiApp(props: { options: TuiOptions; store?: HudStore }) {
 			if (key.name === "escape") {
 				take(key);
 				setSuggestClosed(true);
+				return;
+			}
+			// Enter runs the highlighted command, like Claude Code and opencode do.
+			if ((key.name === "return" || key.name === "kpenter") && !key.shift) {
+				take(key);
+				const chosen = shown[suggestIndex()];
+				if (chosen !== undefined) runSuggestion(chosen.name);
 				return;
 			}
 		}
@@ -761,7 +1167,12 @@ export function TuiApp(props: { options: TuiOptions; store?: HudStore }) {
 				<Header width={dims().width} />
 				<box flexDirection="row" flexGrow={1}>
 					<Show when={layout().left}>
-						<LeftRail height={centerHeight()} />
+						<LeftRail
+							height={centerHeight()}
+							explorer={explorer}
+							explorerFocused={railFocus() === "files"}
+							onExplorerClick={onExplorerClick}
+						/>
 						<box width={RAIL_GAP} />
 					</Show>
 					<box flexDirection="column" width={width()}>
@@ -777,8 +1188,8 @@ export function TuiApp(props: { options: TuiOptions; store?: HudStore }) {
 									<Hero
 										width={width()}
 										height={Math.max(1, transcriptRows())}
-										rotation={rotation()}
-										globe={globeMode()}
+										cursor={cursorOn(heroNow())}
+										art={artMode()}
 									/>
 								</box>
 							</Show>
@@ -798,6 +1209,23 @@ export function TuiApp(props: { options: TuiOptions; store?: HudStore }) {
 							>
 								<TranscriptItems width={width()} />
 							</scrollbox>
+							<Show when={explorer.preview()}>
+								{(p: Accessor<FilePreview>) => (
+									<box
+										position="absolute"
+										left={0}
+										top={0}
+										width="100%"
+										height="100%"
+									>
+										<PreviewPane
+											preview={p()}
+											width={width()}
+											height={Math.max(4, transcriptRows() + 1)}
+										/>
+									</box>
+								)}
+							</Show>
 							<Show when={newBelow()}>
 								<box position="absolute" right={1} bottom={0} height={1}>
 									<text selectable={false}>
@@ -806,6 +1234,11 @@ export function TuiApp(props: { options: TuiOptions; store?: HudStore }) {
 								</box>
 							</Show>
 						</box>
+						<Show
+							when={state().turn.status === "running" && head() === undefined}
+						>
+							<BusyLine width={width()} />
+						</Show>
 						<Show when={head()}>
 							{(request: Accessor<PendingPermission>) => (
 								<PermissionPanel
@@ -839,11 +1272,23 @@ export function TuiApp(props: { options: TuiOptions; store?: HudStore }) {
 								<PickPanel pick={p()} width={width()} />
 							)}
 						</Show>
+						<Show when={head() === undefined ? effortBar() : undefined}>
+							{(bar: Accessor<EffortBarState>) => (
+								<EffortBar bar={bar()} width={width()} />
+							)}
+						</Show>
 						<Show when={head() === undefined ? secret() : undefined}>
-							{(sec: Accessor<{ title: string; length: number }>) => (
+							{(
+								sec: Accessor<{
+									title: string;
+									length: number;
+									shown?: string;
+								}>,
+							) => (
 								<SecretPanel
 									title={sec().title}
 									length={sec().length}
+									{...(sec().shown === undefined ? {} : { shown: sec().shown })}
 									width={width()}
 								/>
 							)}
@@ -851,7 +1296,12 @@ export function TuiApp(props: { options: TuiOptions; store?: HudStore }) {
 						<InputPanel
 							width={width()}
 							maxHeight={bottomMax()}
-							focused={head() === undefined && !modal() && !layout().tooSmall}
+							focused={
+								head() === undefined &&
+								!modal() &&
+								!layout().tooSmall &&
+								railFocus() === undefined
+							}
 							visible={head() === undefined && !modal()}
 							onSubmit={submit}
 							onText={onInputText}
@@ -862,7 +1312,25 @@ export function TuiApp(props: { options: TuiOptions; store?: HudStore }) {
 					</box>
 					<Show when={layout().right}>
 						<box width={RAIL_GAP} />
-						<RightRail height={centerHeight()} />
+						<Show
+							when={!layout().left && railFocus() === "files"}
+							fallback={
+								<RightRail
+									height={centerHeight()}
+									chats={chats}
+									chatsFocused={railFocus() === "chats"}
+									onChatClick={onChatClick}
+								/>
+							}
+						>
+							<LeftRail
+								height={centerHeight()}
+								explorer={explorer}
+								explorerFocused
+								onExplorerClick={onExplorerClick}
+								side="right"
+							/>
+						</Show>
 					</Show>
 				</box>
 				<Footer width={dims().width} flash={flash()} />

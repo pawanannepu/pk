@@ -20,6 +20,7 @@ import {
 import {
 	type AgentEvent,
 	type AgentId,
+	type AskReason,
 	type AssistantContentBlock,
 	type AssistantMessage,
 	type CallId,
@@ -27,6 +28,8 @@ import {
 	type CostBreakdown,
 	type CostCall,
 	costBreakdown,
+	type EffortLevel,
+	formatModelRef,
 	type ImageBlock,
 	type JsonObject,
 	MAIN_AGENT_ID,
@@ -42,6 +45,7 @@ import {
 	type RequestId,
 	repairConversation,
 	type StopReason,
+	type SubagentRef,
 	type TodoItem,
 	type ToolCallBlock,
 	type ToolResultBlock,
@@ -53,10 +57,24 @@ import {
 import type {
 	FileStamp,
 	FileSystem,
+	MemoryHeader,
 	Tool,
 	ToolOutcome,
 	ToolTarget,
 } from "@pk/tools";
+import {
+	AUTO_PAUSED_TEXT,
+	AUTO_START,
+	type AutoState,
+	afterVerdict,
+	autoBlockedText,
+	autoPaused,
+	parseVerdict,
+	REVIEW_MAX_OUTPUT_TOKENS,
+	REVIEW_SYSTEM,
+	reviewPrompt,
+	type Verdict,
+} from "./auto-review.ts";
 import { type Channel, createChannel } from "./channel.ts";
 import {
 	type JournalEntry,
@@ -68,13 +86,30 @@ import {
 } from "./checkpoints.ts";
 import {
 	AUTO_COMPACT_RATIO,
+	isSummary,
 	planCompaction,
 	SUMMARY_SYSTEM,
 	summaryMessage,
 	summaryRequestMessage,
 } from "./compaction.ts";
+import { CLEAR_RATIO, editContext, turnStarts } from "./context-window.ts";
+import {
+	type EffortChoice,
+	effectiveEffort,
+	type SessionEffort,
+	wantedEffort,
+} from "./effort.ts";
 import { AgentError } from "./errors.ts";
 import { type Attachment, IMAGE_MAX_COUNT } from "./images.ts";
+import { memorySection } from "./memory.ts";
+import {
+	createExitPlanTool,
+	EXIT_PLAN_TOOL_NAME,
+	keepPlanningText,
+	PLAN_MODE_SECTION,
+	planApprovedText,
+	planChoice,
+} from "./plan-mode.ts";
 import {
 	environmentSection,
 	instructionsSection,
@@ -102,6 +137,7 @@ import {
 	createTaskTool,
 	driveSubagent,
 	SUBAGENT_MAX_TURNS,
+	TASK_TOOL_NAME,
 	type TaskInput,
 	taskOutcome,
 } from "./subagent.ts";
@@ -144,14 +180,33 @@ export interface AgentDeps {
 	/** Facts about the main model (spec 0018 AC-6): output limit, context window and prices. */
 	readonly modelInfo?: ModelInfo;
 	/**
+	 * Fresh facts about a model, read at each call (the live model directory in `cli`). Wins over
+	 * `modelInfo` for prices and effort support, so a list fetched after start still counts.
+	 */
+	readonly priceInfo?: (ref: ModelRef) => ModelInfo | undefined;
+	/**
+	 * Long term memory: the saved notes' index goes in the system prompt, and the `memory` tool (in
+	 * `tools`) reads and writes them. Absent: no memory section.
+	 */
+	readonly memory?: { readonly notes: readonly MemoryHeader[] };
+	/** Short term memory: clear old tool output once the window is half full. On by default. */
+	readonly slidingWindow?: boolean;
+	/**
 	 * Turns a model reference into a ready provider and its facts (spec 0020 AC-1). `cli` builds it from
 	 * the registry. Absent means the main model cannot be switched. Throws `ProviderError`.
 	 */
 	readonly resolveModel?: (ref: ModelRef) => ResolvedModel;
+	/**
+	 * The main model's effort from outside this run's picks (spec 0045 AC-6): the `--effort` flag
+	 * (scope `run`), else the saved `effort.<provider/model>` (scope `saved`). Absent: none.
+	 */
+	readonly effortFor?: (ref: ModelRef) => EffortChoice | undefined;
 	/** The models for the other roles, from settings (spec 0020 AC-1). */
 	readonly roles?: {
 		readonly summarize?: ModelRef;
 		readonly subagent?: ModelRef;
+		/** The model that reviews calls in auto mode (spec 0043). Unset uses the main model. */
+		readonly review?: ModelRef;
 	};
 	/**
 	 * Called once per `usage` event, after it is emitted (spec 0021 AC-2): `cli` appends it to the usage
@@ -167,7 +222,28 @@ export interface AgentDeps {
 	readonly autoCompact?: boolean;
 	/** Offer the `task` tool, which runs a subagent (spec 0037). Off unless `true`. */
 	readonly subagents?: boolean;
+	/**
+	 * Decides and asks for this session's calls in its place (spec 0040). A subagent gets its parent's,
+	 * so its asks reach you through the parent and follow the parent's mode, rules and session allows.
+	 */
+	readonly permissionGate?: PermissionGate;
 }
+
+/** How a call's permission came out: run it, or the outcome that stands in for it (`stop` ends the turn). */
+export type GateResult =
+	| { readonly kind: "allow" }
+	| {
+			readonly kind: "refuse";
+			readonly outcome: ToolOutcome;
+			readonly stop: boolean;
+	  };
+
+/** Decides one call and asks you when the decision is `ask` (spec 0040). */
+export type PermissionGate = (
+	call: ToolCallBlock,
+	request: PermissionRequest,
+	signal: AbortSignal,
+) => Promise<GateResult>;
 
 /** What `restore` seeds a session with: the folded context and to do list of a saved session. */
 export interface RestoreInput {
@@ -186,6 +262,7 @@ export interface SessionModels {
 	readonly main: ModelRef;
 	readonly summarize?: ModelRef;
 	readonly subagent?: ModelRef;
+	readonly review?: ModelRef;
 }
 
 /**
@@ -271,6 +348,18 @@ export interface AgentSession {
 	setModel(role: ModelRole, ref: ModelRef): boolean;
 	/** The model for each role right now. */
 	readonly models: SessionModels;
+	/**
+	 * Sets the main model's effort for this run, at any time (spec 0045 AC-7): the call in flight
+	 * keeps its value and the next request uses the new one. `scope` says whether `cli` saved it
+	 * (`saved`), it is for this session only (`session`), or the vendor default is wanted (`default`,
+	 * with no level). Emits `effort_change`. `false` after `close()`.
+	 */
+	setEffort(
+		level: EffortLevel | undefined,
+		scope: "saved" | "session" | "default",
+	): boolean;
+	/** The main model's effort now and its support (spec 0045 AC-7). */
+	readonly effort: SessionEffort;
 	/** Every model call of this session by model, kept across `clear()` (spec 0021 AC-2). */
 	costReport(): CostBreakdown;
 	/**
@@ -367,6 +456,28 @@ export interface ContextReport {
 	readonly contextWindow?: number;
 	/** Input tokens (cached included) the provider reported for the last call, when any. */
 	readonly lastInputTokens?: number;
+	/** The memory tiers (short term window, rolling summary, long term notes). */
+	readonly memory?: MemoryReport;
+}
+
+/** What each memory tier holds right now. */
+export interface MemoryReport {
+	/** Long term notes in the index. */
+	readonly notes: number;
+	/** Turns in the conversation. */
+	readonly turns: number;
+	/** Turns sent verbatim (short term window). */
+	readonly keptTurns: number;
+	/** The sliding window is clearing old tool output. */
+	readonly sliding: boolean;
+	/** Tool results cleared from the last request. */
+	readonly clearedResults: number;
+	/** Tokens the clearing saved on the last request (estimated). */
+	readonly savedTokens: number;
+	/** Rolling summaries made since the conversation started. */
+	readonly compactions: number;
+	/** The conversation starts with a summary message. */
+	readonly summarized: boolean;
 }
 
 /** An `AgentEvent` without its envelope, which `emit` adds. */
@@ -391,7 +502,9 @@ interface Streaming {
 type Waited =
 	| { readonly kind: "answer"; readonly answer: PermissionAnswer }
 	| { readonly kind: "mode_allow"; readonly mode: PermissionMode }
-	| { readonly kind: "mode_block" };
+	| { readonly kind: "mode_block" }
+	/** Another answer allowed this key for the session (spec 0040: one "always" covers sibling asks). */
+	| { readonly kind: "session_allow" };
 
 /** One call's result. `stop` is true only for a plain deny, which ends the turn (spec 0006 AC-5). */
 interface CallRun {
@@ -442,6 +555,28 @@ export function foldStamps(
 	]);
 }
 
+/**
+ * Splits a reply's calls into the groups that run together (spec 0040): each run of adjacent `task`
+ * calls is one group, every other call a group of its own. Order is kept. Pure.
+ */
+export function callBatches(
+	calls: readonly ToolCallBlock[],
+): readonly (readonly ToolCallBlock[])[] {
+	// Local arrays only, built here and returned; nothing outside is changed.
+	const batches: ToolCallBlock[][] = [];
+	for (const call of calls) {
+		const last = batches.at(-1);
+		if (
+			call.name === TASK_TOOL_NAME &&
+			last !== undefined &&
+			last[0]?.name === TASK_TOOL_NAME
+		)
+			last.push(call);
+		else batches.push([call]);
+	}
+	return batches;
+}
+
 /** True when two to do lists hold the same items in the same order. Pure. */
 export function sameTodos(
 	a: readonly TodoItem[],
@@ -466,7 +601,8 @@ function errorStack(error: unknown): string | undefined {
 
 /**
  * Builds a session (spec 0005). Each turn streams the conversation to the model, runs the calls in
- * the reply one at a time (asking `decide` first), sends the results back, and repeats until the
+ * the reply one at a time, except adjacent `task` calls, which run together (spec 0040), asking
+ * `decide` first, sends the results back, and repeats until the
  * model is done, you interrupt, you deny a call plainly, or `maxTurns` model calls were made.
  * Building replies and results are pure functions; this is the shell around them. Throws
  * `agent.duplicate_tool` or `agent.invalid_mode` for a wiring bug.
@@ -479,13 +615,21 @@ export function createAgentSession(deps: AgentDeps): AgentSession {
 		);
 	}
 	// spec 0037 AC-1: the task tool, whose runs are wired below once the session state exists.
-	const taskTool = createTaskTool((input, signal) =>
-		runSubagent(input, signal),
+	const taskTool = createTaskTool((input, signal, callId) =>
+		runSubagent(input, signal, callId),
+	);
+	// spec 0043 AC-4: the plan approval tool, wired below once the session state exists.
+	const exitPlanTool = createExitPlanTool((plan, signal, callId) =>
+		approvePlan(plan, signal, callId),
 	);
 	const tools: readonly Tool[] =
 		deps.subagents === true ? [...deps.tools, taskTool] : deps.tools;
+	// A session whose permissions another session decides (a subagent) never approves plans.
+	const planTools: readonly Tool[] =
+		deps.permissionGate === undefined ? [exitPlanTool] : [];
 	const toolNames = tools.map((t) => t.definition.name);
-	const duplicate = toolNames.find((name, i) => toolNames.indexOf(name) !== i);
+	const allNames = [...tools, ...planTools].map((t) => t.definition.name);
+	const duplicate = allNames.find((name, i) => allNames.indexOf(name) !== i);
 	if (duplicate !== undefined) {
 		throw new AgentError(
 			"agent.duplicate_tool",
@@ -493,9 +637,14 @@ export function createAgentSession(deps: AgentDeps): AgentSession {
 		);
 	}
 	const toolsByName: ReadonlyMap<string, Tool> = new Map(
-		tools.map((t) => [t.definition.name, t]),
+		[...tools, ...planTools].map((t) => [t.definition.name, t]),
 	);
 	const definitions = tools.map((t) => t.definition);
+	/** The tools offered in plan mode: every tool plus `exit_plan_mode` (spec 0043). */
+	const planDefinitions = [
+		...definitions,
+		...planTools.map((t) => t.definition),
+	];
 	const promptVersion = deps.promptVersion ?? LATEST_PROMPT_VERSION;
 	const base = systemPrompt(promptVersion, {
 		projectRoot: deps.projectRoot,
@@ -508,7 +657,9 @@ export function createAgentSession(deps: AgentDeps): AgentSession {
 		deps.context === undefined
 			? ""
 			: environmentSection(deps.context.environment);
-	const system = [base, environment, instructions]
+	const memoryText =
+		deps.memory === undefined ? "" : memorySection(deps.memory.notes);
+	const system = [base, environment, instructions, memoryText]
 		.filter((part) => part !== "")
 		.join("\n\n");
 	/** The main model, its provider and facts: replaced as a whole by `setModel` between turns. */
@@ -518,6 +669,10 @@ export function createAgentSession(deps: AgentDeps): AgentSession {
 		readonly info: ModelInfo | undefined;
 	} = { model: deps.model, provider: deps.provider, info: deps.modelInfo };
 	let roles: Omit<SessionModels, "main"> = deps.roles ?? {};
+	/** Effort picked in this run, by `"provider/model"` (spec 0045 AC-6). */
+	let effortPicks: ReadonlyMap<string, EffortChoice> = new Map();
+	/** Effort notices already shown, by model and level (spec 0045 AC-8). */
+	let effortNoticed: ReadonlySet<string> = new Set();
 	const log = deps.logger;
 	const channel: Channel<AgentEvent> = createChannel();
 
@@ -538,21 +693,44 @@ export function createAgentSession(deps: AgentDeps): AgentSession {
 	let prompts: readonly { turnId: TurnId; prompt: string; at: string }[] = [];
 	let ledger: ReadonlyMap<string, FileStamp> = new Map();
 	let sessionAllows: ReadonlySet<string> = new Set();
+	/** Auto mode's block counts (spec 0043). */
+	let auto: AutoState = AUTO_START;
 	let todos: readonly TodoItem[] = deps.todos ?? [];
 	let lastInputTokens: number | undefined;
+	/** Short term memory: once on, old tool output stays cleared until the conversation resets. */
+	let windowSliding = false;
+	let lastEdit: {
+		cleared: number;
+		savedChars: number;
+		keptTurns: number;
+		turns: number;
+	} = {
+		cleared: 0,
+		savedChars: 0,
+		keptTurns: 0,
+		turns: 0,
+	};
+	let compactions = 0;
 	let calls: readonly CostCall[] = [];
 	let mode: PermissionMode = deps.mode;
 	const rules = deps.rules ?? EMPTY_RULES;
 	let running:
 		| { readonly turnId: TurnId; readonly controller: AbortController }
 		| undefined;
-	let pending:
-		| {
-				readonly requestId: RequestId;
-				readonly request: PermissionRequest;
-				readonly resolve: (waited: Waited) => void;
-		  }
-		| undefined;
+	/** Asks waiting for your answer, by request: several when subagents run side by side (spec 0040). */
+	let pending: ReadonlyMap<
+		RequestId,
+		{
+			readonly request: PermissionRequest;
+			readonly resolve: (waited: Waited) => void;
+			/** A plan approval (spec 0043): only your answer settles it, never a mode change. */
+			readonly fixed?: true;
+		}
+	> = new Map();
+	const withoutPending = (requestId: RequestId): void => {
+		if (!pending.has(requestId)) return;
+		pending = new Map([...pending].filter(([id]) => id !== requestId));
+	};
 	let turnDone: Promise<void> = Promise.resolve();
 	let closed = false;
 	let closing: Promise<void> | undefined;
@@ -583,6 +761,53 @@ export function createAgentSession(deps: AgentDeps): AgentSession {
 
 	for (const notice of deps.notices) emit({ type: "notice", ...notice });
 
+	/** The main model's wanted effort, and what will be sent for it (spec 0045 AC-6). */
+	const effortNow = (): {
+		readonly wanted: EffortChoice;
+		readonly level?: EffortLevel;
+		readonly notice?: { readonly key: string; readonly text: string };
+	} => {
+		const wanted = wantedEffort(
+			effortPicks.get(formatModelRef(current.model)),
+			deps.effortFor?.(current.model),
+		);
+		return {
+			wanted,
+			...effectiveEffort(current.model, wanted, effortSupportNow()),
+		};
+	};
+	/**
+	 * The main model's effort support now (spec 0045 AC-2): the fresh facts when `cli` gives them, so a
+	 * live list that arrives after start counts without a restart, else the facts from start.
+	 */
+	const effortSupportNow = () => {
+		const fresh = deps.priceInfo?.(current.model);
+		return fresh === undefined ? current.info?.effort : fresh.effort;
+	};
+	/** The level the last `effort_change` announced, so a change in support is announced again. */
+	let effortAnnounced: EffortLevel | undefined;
+	/** Emits `effort_change` and, once per model and level, the clamp or unsupported notice. */
+	const announceEffort = (): void => {
+		const now = effortNow();
+		effortAnnounced = now.level;
+		emit({
+			type: "effort_change",
+			...(now.level === undefined ? {} : { effort: now.level }),
+			scope: now.wanted.scope,
+			model: current.model,
+		});
+		if (now.notice !== undefined && !effortNoticed.has(now.notice.key)) {
+			effortNoticed = new Set([...effortNoticed, now.notice.key]);
+			emit({
+				type: "notice",
+				level: "info",
+				code: "agent.effort_adjusted",
+				text: now.notice.text,
+			});
+		}
+	};
+	if (effortNow().wanted.level !== undefined) announceEffort();
+
 	/** Starts a fresh conversation (spec 0012 AC-5); `false` while a turn runs or after close. */
 	const clearNow = (): boolean => {
 		if (closed || running !== undefined) return false;
@@ -591,6 +816,8 @@ export function createAgentSession(deps: AgentDeps): AgentSession {
 		todos = [];
 		sessionAllows = new Set();
 		lastInputTokens = undefined;
+		windowSliding = false;
+		compactions = 0;
 		noteNext = false;
 		emit({ type: "cleared" });
 		log.info("conversation cleared");
@@ -626,6 +853,7 @@ export function createAgentSession(deps: AgentDeps): AgentSession {
 		requestId: RequestId,
 		request: PermissionRequest,
 		signal: AbortSignal,
+		fixed = false,
 	): Promise<Waited | undefined> =>
 		new Promise((resolve) => {
 			if (signal.aborted) {
@@ -633,19 +861,306 @@ export function createAgentSession(deps: AgentDeps): AgentSession {
 				return;
 			}
 			const onAbort = () => {
-				if (pending?.requestId === requestId) pending = undefined;
+				withoutPending(requestId);
 				resolve(undefined);
 			};
 			signal.addEventListener("abort", onAbort, { once: true });
-			pending = {
-				requestId,
-				request,
-				resolve: (waited) => {
-					signal.removeEventListener("abort", onAbort);
-					resolve(waited);
-				},
-			};
+			pending = new Map([
+				...pending,
+				[
+					requestId,
+					{
+						request,
+						resolve: (waited: Waited) => {
+							signal.removeEventListener("abort", onAbort);
+							resolve(waited);
+						},
+						...(fixed ? { fixed: true as const } : {}),
+					},
+				],
+			]);
 		});
+
+	/**
+	 * Decides a call under this session's mode, rules and session allows, and asks you when the answer
+	 * is `ask` (spec 0006, 0009). A subagent's calls come here too (spec 0040), tagged with its `agentId`
+	 * and the task it runs under, so its asks show on your screen like the main agent's.
+	 */
+	const gate = async (
+		call: ToolCallBlock,
+		request: PermissionRequest,
+		signal: AbortSignal,
+		from:
+			| { readonly agentId: AgentId; readonly via: SubagentRef }
+			| undefined = undefined,
+	): Promise<GateResult> => {
+		const agentId = from?.agentId ?? MAIN_AGENT_ID;
+		const refuse = (text: string, stop = false): GateResult => ({
+			kind: "refuse",
+			outcome: errorOutcome(text),
+			stop,
+		});
+		const decision = decide(request, { mode, sessionAllows, rules });
+		let askReason: AskReason | undefined =
+			decision.decision === "ask" || decision.decision === "review"
+				? decision.reason
+				: undefined;
+		switch (decision.decision) {
+			case "allow":
+				return { kind: "allow" };
+			case "review": {
+				// spec 0043: a paused auto mode asks you; otherwise the reviewer model decides.
+				if (autoPaused(auto)) {
+					askReason = "auto_paused";
+					break;
+				}
+				const verdict = await review(
+					call,
+					request,
+					decision.reason,
+					from?.via.description,
+					signal,
+				);
+				if (signal.aborted) return refuse(INTERRUPTED_BEFORE_TEXT);
+				const blocked = verdict.verdict === "block";
+				const wasPaused = autoPaused(auto);
+				auto = afterVerdict(auto, blocked);
+				log.info("auto mode review", {
+					agentId,
+					tool: call.name,
+					callId: call.id,
+					verdict: verdict.verdict,
+				});
+				if (!blocked) return { kind: "allow" };
+				emit(
+					{
+						type: "notice",
+						level: "warning",
+						code: "permissions.auto_blocked",
+						text: `auto mode blocked ${call.name}: ${verdict.reason}`,
+					},
+					agentId,
+				);
+				if (!wasPaused && autoPaused(auto)) {
+					emit({
+						type: "notice",
+						level: "warning",
+						code: "permissions.auto_paused",
+						text: AUTO_PAUSED_TEXT,
+					});
+				}
+				return refuse(autoBlockedText(verdict.reason));
+			}
+			case "block":
+				log.info("tool call blocked", {
+					agentId,
+					tool: call.name,
+					callId: call.id,
+					reason: decision.reason,
+				});
+				return refuse(
+					decision.reason === "deny_rule"
+						? denyRuleText(decision.rule ?? call.name)
+						: PLAN_BLOCKED_RESULT_TEXT,
+				);
+			case "ask":
+				break;
+			default: {
+				const _exhaustive: never = decision;
+				return _exhaustive;
+			}
+		}
+		const requestId = deps.newId("req");
+		emit(
+			{
+				type: "permission_request",
+				requestId,
+				call,
+				kind: request.kind,
+				...(askReason === undefined ? {} : { reason: askReason }),
+				...(from === undefined ? {} : { via: from.via }),
+			},
+			agentId,
+		);
+		const waited = await waitForAnswer(requestId, request, signal);
+		if (waited === undefined || signal.aborted) {
+			return refuse(INTERRUPTED_BEFORE_TEXT);
+		}
+		switch (waited.kind) {
+			case "mode_block":
+				return refuse(PLAN_BLOCKED_RESULT_TEXT);
+			case "session_allow":
+				return { kind: "allow" };
+			case "mode_allow":
+				emit(
+					{
+						type: "notice",
+						level: "info",
+						code: "permissions.allowed_by_mode",
+						text: `allowed by ${modeWords(waited.mode)} mode`,
+					},
+					agentId,
+				);
+				log.info("tool call allowed by mode", {
+					agentId,
+					tool: call.name,
+					callId: call.id,
+					mode: waited.mode,
+				});
+				return { kind: "allow" };
+			case "answer": {
+				const { answer } = waited;
+				switch (answer.decision) {
+					case "deny":
+						return refuse(deniedText(answer), denyNote(answer) === undefined);
+					case "allow_session":
+						resumeAuto(askReason);
+						allowForSession(request.key);
+						return { kind: "allow" };
+					case "allow_once":
+						resumeAuto(askReason);
+						return { kind: "allow" };
+					default: {
+						const _exhaustive: never = answer;
+						return _exhaustive;
+					}
+				}
+			}
+			default: {
+				const _exhaustive: never = waited;
+				return _exhaustive;
+			}
+		}
+	};
+
+	/** Changes the mode and decides every waiting ask again (spec 0006 AC-9). */
+	const changeMode = (next: PermissionMode) => {
+		if (closed || next === mode) return;
+		if (next === "skip_all" && !deps.skipAllAvailable) {
+			log.debug("skip_all mode ignored without the skip flag");
+			return;
+		}
+		const from = mode;
+		mode = next;
+		emit({ type: "mode_change", mode: next });
+		log.info("mode change", { from, to: next });
+		// Every waiting ask, the subagents' included, is decided again under the new mode.
+		for (const [requestId, waiting] of pending) {
+			if (waiting.fixed === true) continue;
+			const again = decide(waiting.request, {
+				mode: next,
+				sessionAllows,
+				rules,
+			});
+			switch (again.decision) {
+				case "ask":
+				// A pending ask stays open when auto mode would review it: you are already deciding.
+				case "review":
+					break;
+				case "allow":
+					withoutPending(requestId);
+					waiting.resolve({ kind: "mode_allow", mode: next });
+					break;
+				case "block":
+					withoutPending(requestId);
+					waiting.resolve({ kind: "mode_block" });
+					break;
+				default: {
+					const _exhaustive: never = again;
+					return _exhaustive;
+				}
+			}
+		}
+	};
+
+	/**
+	 * Shows a plan and waits for your choice (spec 0043 AC-4): approve into auto or manual mode, or keep
+	 * planning with a note. Outside plan mode it returns an error the model reads.
+	 */
+	const approvePlan = async (
+		plan: string,
+		signal: AbortSignal,
+		callId: CallId | undefined,
+	): Promise<ToolOutcome> => {
+		if (mode !== "plan") {
+			return errorOutcome(
+				`${EXIT_PLAN_TOOL_NAME} only works in plan mode, and pk is in ${modeWords(mode)} mode. Carry on with the task.`,
+			);
+		}
+		const requestId = deps.newId("req");
+		const call: ToolCallBlock = {
+			type: "tool_call",
+			id: callId ?? deps.newId("call"),
+			name: EXIT_PLAN_TOOL_NAME,
+			input: { plan },
+		};
+		const request: PermissionRequest = {
+			tool: EXIT_PLAN_TOOL_NAME,
+			kind: "read",
+			key: EXIT_PLAN_TOOL_NAME,
+		};
+		emit({
+			type: "permission_request",
+			requestId,
+			call,
+			kind: "read",
+			reason: "plan_approval",
+		});
+		const waited = await waitForAnswer(requestId, request, signal, true);
+		if (waited === undefined || signal.aborted) {
+			return errorOutcome(INTERRUPTED_BEFORE_TEXT);
+		}
+		if (waited.kind !== "answer") {
+			return errorOutcome(keepPlanningText(undefined));
+		}
+		const choice = planChoice(waited.answer);
+		switch (choice.kind) {
+			case "approve":
+				changeMode(choice.mode);
+				log.info("plan approved", { mode: choice.mode });
+				return {
+					content: [{ type: "text", text: planApprovedText(choice.mode) }],
+					isError: false,
+				};
+			case "keep_planning":
+				log.info("plan sent back", { note: choice.note !== undefined });
+				return {
+					content: [{ type: "text", text: keepPlanningText(choice.note) }],
+					isError: false,
+				};
+			default: {
+				const _exhaustive: never = choice;
+				return _exhaustive;
+			}
+		}
+	};
+
+	/** Allowing a paused auto mode's ask resumes auto mode (spec 0043). */
+	const resumeAuto = (reason: AskReason | undefined): void => {
+		if (reason !== "auto_paused" || !autoPaused(auto)) return;
+		auto = AUTO_START;
+		emit({
+			type: "notice",
+			level: "info",
+			code: "permissions.auto_resumed",
+			text: "Auto mode resumed.",
+		});
+	};
+
+	/** Adds a session allow, and settles every other ask it now covers (spec 0040). */
+	const allowForSession = (key: string): void => {
+		sessionAllows = new Set([...sessionAllows, key]);
+		for (const [requestId, waiting] of pending) {
+			if (
+				waiting.fixed === true ||
+				decide(waiting.request, { mode, sessionAllows, rules }).decision !==
+					"allow"
+			)
+				continue;
+			withoutPending(requestId);
+			waiting.resolve({ kind: "session_allow" });
+		}
+	};
 
 	/** Runs one call to its result: checks, permission, the raced run, and the ledger fold. */
 	const runCall = async (
@@ -680,86 +1195,8 @@ export function createAgentSession(deps: AgentDeps): AgentSession {
 			key: tool.permissionKey(validated.input),
 			...(target === undefined ? {} : { target }),
 		};
-		const decision = decide(request, { mode, sessionAllows, rules });
-		switch (decision.decision) {
-			case "allow":
-				break;
-			case "block":
-				log.info("tool call blocked", {
-					turnId,
-					tool: call.name,
-					callId: call.id,
-					reason: decision.reason,
-				});
-				return finish(
-					errorOutcome(
-						decision.reason === "deny_rule"
-							? denyRuleText(decision.rule ?? call.name)
-							: PLAN_BLOCKED_RESULT_TEXT,
-					),
-				);
-			case "ask": {
-				const requestId = deps.newId("req");
-				emit({
-					type: "permission_request",
-					requestId,
-					call,
-					kind,
-					...(decision.reason === undefined ? {} : { reason: decision.reason }),
-				});
-				const waited = await waitForAnswer(requestId, request, signal);
-				if (waited === undefined || signal.aborted) {
-					return finish(errorOutcome(INTERRUPTED_BEFORE_TEXT));
-				}
-				switch (waited.kind) {
-					case "mode_block":
-						return finish(errorOutcome(PLAN_BLOCKED_RESULT_TEXT));
-					case "mode_allow": {
-						emit({
-							type: "notice",
-							level: "info",
-							code: "permissions.allowed_by_mode",
-							text: `allowed by ${modeWords(waited.mode)} mode`,
-						});
-						log.info("tool call allowed by mode", {
-							turnId,
-							tool: call.name,
-							callId: call.id,
-							mode: waited.mode,
-						});
-						break;
-					}
-					case "answer": {
-						const { answer } = waited;
-						switch (answer.decision) {
-							case "deny": {
-								const plain = denyNote(answer) === undefined;
-								return finish(errorOutcome(deniedText(answer)), 0, plain);
-							}
-							case "allow_session":
-								sessionAllows = new Set([...sessionAllows, request.key]);
-								break;
-							case "allow_once":
-								break;
-							default: {
-								const _exhaustive: never = answer;
-								return _exhaustive;
-							}
-						}
-						break;
-					}
-					default: {
-						const _exhaustive: never = waited;
-						return _exhaustive;
-					}
-				}
-				break;
-			}
-			default: {
-				const _exhaustive: never = decision;
-				return _exhaustive;
-			}
-		}
+		const gated = await (deps.permissionGate ?? gate)(call, request, signal);
+		if (gated.kind === "refuse") return finish(gated.outcome, 0, gated.stop);
 
 		// spec 0034 AC-4: beforeTool hooks run once the call is allowed, and may block it.
 		if (deps.hooks !== undefined) {
@@ -833,6 +1270,7 @@ export function createAgentSession(deps: AgentDeps): AgentSession {
 					},
 				),
 				ledger,
+				callId: call.id,
 			}),
 			signal,
 		);
@@ -901,7 +1339,8 @@ export function createAgentSession(deps: AgentDeps): AgentSession {
 		if (usage.providerCostMicroUsd !== undefined) {
 			return { source: "provider", microUsd: usage.providerCostMicroUsd };
 		}
-		const info = by.info;
+		const fresh = deps.priceInfo?.(by.model);
+		const info = fresh?.prices !== undefined ? fresh : by.info;
 		const microUsd =
 			info === undefined
 				? undefined
@@ -1011,13 +1450,19 @@ export function createAgentSession(deps: AgentDeps): AgentSession {
 	const runSubagent = async (
 		input: TaskInput,
 		signal: AbortSignal,
+		callId: CallId | undefined,
 	): Promise<ToolOutcome> => {
 		const by = subagentModel();
 		const agentId = deps.newId("agent");
+		const via: SubagentRef = {
+			callId: callId ?? deps.newId("call"),
+			description: input.description,
+		};
 		const child = createAgentSession({
 			provider: by.provider,
 			model: by.model,
 			...(by.info === undefined ? {} : { modelInfo: by.info }),
+			...(deps.priceInfo === undefined ? {} : { priceInfo: deps.priceInfo }),
 			tools: deps.tools.filter((t) => t.definition.name !== "todo_write"),
 			fs: deps.fs,
 			...(deps.hooks === undefined ? {} : { hooks: deps.hooks }),
@@ -1037,11 +1482,20 @@ export function createAgentSession(deps: AgentDeps): AgentSession {
 			...(deps.context === undefined ? {} : { context: deps.context }),
 			onUsage: (call) => recordChildCall(call, agentId),
 			autoCompact: true,
+			// spec 0040: the child asks through this session, so its asks reach your screen.
+			permissionGate: (call, request, childSignal) =>
+				gate(call, request, childSignal, { agentId, via }),
 		});
 		log.info("subagent started", {
 			model: `${by.model.provider}/${by.model.model}`,
 		});
-		const done = await driveSubagent(child, input.prompt, signal);
+		const done = await driveSubagent(
+			child,
+			input.prompt,
+			signal,
+			(call, toolCalls) =>
+				emit({ type: "subagent_step", via, call, toolCalls }, agentId),
+		);
 		log.info("subagent ended", {
 			reason: done.reason,
 			toolCalls: done.toolCalls,
@@ -1065,6 +1519,87 @@ export function createAgentSession(deps: AgentDeps): AgentSession {
 			log.warn("summarize model unavailable", { error: errorMessage(error) });
 			return current;
 		}
+	};
+
+	/** The model that reviews calls in auto mode: the `review` role when it resolves, else the main model. */
+	const reviewer = (): typeof current => {
+		const ref = roles.review;
+		if (ref === undefined || deps.resolveModel === undefined) return current;
+		try {
+			const resolved = deps.resolveModel(ref);
+			return { model: ref, provider: resolved.provider, info: resolved.info };
+		} catch (error) {
+			log.warn("review model unavailable", { error: errorMessage(error) });
+			return current;
+		}
+	};
+
+	/**
+	 * Asks the reviewer model about one call (spec 0043): one real model call with no tools. Any
+	 * failure, or a reply without a clear verdict, is a block whose reason says what went wrong.
+	 */
+	const review = async (
+		call: ToolCallBlock,
+		request: PermissionRequest,
+		reason: AskReason | undefined,
+		via: string | undefined,
+		signal: AbortSignal,
+	): Promise<Verdict> => {
+		const by = reviewer();
+		const prompt = reviewPrompt({
+			conversation,
+			instructions,
+			call,
+			request,
+			...(reason === undefined ? {} : { reason }),
+			...(via === undefined ? {} : { via }),
+		});
+		let fold = EMPTY_FOLD;
+		try {
+			for await (const event of by.provider.stream(
+				{
+					model: by.model,
+					system: REVIEW_SYSTEM,
+					messages: [
+						{
+							id: deps.newId("msg"),
+							role: "user",
+							at: iso(),
+							content: [{ type: "text", text: prompt }],
+						},
+					],
+					tools: [],
+					maxOutputTokens: Math.min(
+						REVIEW_MAX_OUTPUT_TOKENS,
+						by.info?.maxOutput ?? REVIEW_MAX_OUTPUT_TOKENS,
+					),
+				},
+				{ signal, onRetry },
+			)) {
+				if (signal.aborted) break;
+				fold = foldEvent(fold, event);
+			}
+		} catch (error) {
+			const why = isProviderError(error)
+				? redact(error.message)
+				: errorMessage(error);
+			log.warn("auto mode review failed", { error: why });
+			return {
+				verdict: "block",
+				reason: `the safety review could not run (${why})`,
+			};
+		}
+		if (fold.usage !== undefined) emitUsage(fold.usage, by);
+		const text = replyBlocks(fold, { api: by.provider.api, model: by.model })
+			.flatMap((block) => (block.type === "text" ? [block.text] : []))
+			.join("")
+			.trim();
+		return (
+			parseVerdict(text) ?? {
+				verdict: "block",
+				reason: "the safety review gave no clear answer",
+			}
+		);
 	};
 
 	/**
@@ -1149,6 +1684,8 @@ export function createAgentSession(deps: AgentDeps): AgentSession {
 		const summary = summaryMessage(deps.newId("msg"), iso(), text);
 		conversation = [summary, ...plan.tail];
 		lastInputTokens = undefined;
+		windowSliding = false;
+		compactions += 1;
 		emit({
 			type: "compaction",
 			summary,
@@ -1200,15 +1737,46 @@ export function createAgentSession(deps: AgentDeps): AgentSession {
 				streaming = { messageId, started: [] };
 				let fold = EMPTY_FOLD;
 				const model = current;
+				const sendEffort = effortNow().level;
+				// Support can arrive after start (a live list): say so before the call that uses it.
+				if (sendEffort !== effortAnnounced) announceEffort();
+				// Short term memory: past half the window, old tool output is cleared from the request.
+				const window = model.info?.contextWindow;
+				if (
+					deps.slidingWindow !== false &&
+					window !== undefined &&
+					lastInputTokens !== undefined &&
+					lastInputTokens >= window * CLEAR_RATIO
+				) {
+					windowSliding = true;
+				}
+				const edit = editContext(conversation, { active: windowSliding });
+				lastEdit = {
+					cleared: edit.cleared,
+					savedChars: edit.savedChars,
+					keptTurns: edit.keptTurns,
+					turns: edit.turns,
+				};
 				const request = {
 					model: model.model,
-					system,
-					messages: conversation,
+					// spec 0043: plan mode adds its section; the rest of the prompt is unchanged.
+					system:
+						mode === "plan" && toolsByName.has(EXIT_PLAN_TOOL_NAME)
+							? `${system}\n\n${PLAN_MODE_SECTION}`
+							: system,
+					messages: edit.messages,
 					// spec 0020 AC-3: a model without tool calling is sent no tools.
-					tools: model.info?.tools === false ? [] : definitions,
+					tools:
+						model.info?.tools === false
+							? []
+							: mode === "plan"
+								? planDefinitions
+								: definitions,
 					...(model.info === undefined
 						? {}
 						: { maxOutputTokens: model.info.maxOutput }),
+					// spec 0045 AC-6: only main model requests carry effort, read at each call.
+					...(sendEffort === undefined ? {} : { effort: sendEffort }),
 				};
 				try {
 					for await (const event of model.provider.stream(request, {
@@ -1279,26 +1847,43 @@ export function createAgentSession(deps: AgentDeps): AgentSession {
 
 				results = [];
 				let denied = false;
-				for (const call of calls) {
-					// After a plain deny, no later call is validated, decided or run (spec 0006 AC-5).
-					const ran: CallRun = denied
-						? {
-								result: resultBlock(call.id, errorOutcome(NOT_RUN_TEXT)),
-								durationMs: 0,
-								stop: false,
-							}
-						: await runCall(turnId, call, signal);
-					results = [...results, ran.result];
+				const notRun = (call: ToolCallBlock): CallRun => ({
+					result: resultBlock(call.id, errorOutcome(NOT_RUN_TEXT)),
+					durationMs: 0,
+					stop: false,
+				});
+				/** Runs one call and emits its result the moment it is done. */
+				const runAndShow = async (call: ToolCallBlock): Promise<CallRun> => {
+					const ran = await runCall(turnId, call, signal);
 					emit({
 						type: "tool_result",
 						result: ran.result,
 						durationMs: ran.durationMs,
 					});
-					if (ran.todos !== undefined && !sameTodos(todos, ran.todos)) {
-						todos = ran.todos;
-						emit({ type: "todo_update", todos });
+					return ran;
+				};
+				// spec 0040: a run of task calls side by side starts together; every other call runs alone.
+				for (const batch of callBatches(calls)) {
+					// After a plain deny, no later call is validated, decided or run (spec 0006 AC-5).
+					const ran: readonly CallRun[] = denied
+						? batch.map((call) => {
+								const skipped = notRun(call);
+								emit({
+									type: "tool_result",
+									result: skipped.result,
+									durationMs: 0,
+								});
+								return skipped;
+							})
+						: await Promise.all(batch.map(runAndShow));
+					for (const one of ran) {
+						results = [...results, one.result];
+						if (one.todos !== undefined && !sameTodos(todos, one.todos)) {
+							todos = one.todos;
+							emit({ type: "todo_update", todos });
+						}
+						if (one.stop) denied = true;
 					}
-					if (ran.stop) denied = true;
 				}
 				appendResults(results);
 				results = undefined;
@@ -1376,7 +1961,7 @@ export function createAgentSession(deps: AgentDeps): AgentSession {
 			// The port reports its own failures.
 		}
 		running = undefined;
-		pending = undefined;
+		pending = new Map();
 		noteNext = end.reason === "interrupted";
 		const [next, ...rest] = queue;
 		if (closed || next === undefined) return;
@@ -1469,47 +2054,16 @@ export function createAgentSession(deps: AgentDeps): AgentSession {
 			return count;
 		},
 		respond(requestId, answer) {
-			const waiting = pending;
-			if (waiting === undefined || waiting.requestId !== requestId) {
+			const waiting = pending.get(requestId);
+			if (waiting === undefined) {
 				log.debug("permission answer ignored", { requestId });
 				return;
 			}
-			pending = undefined;
+			withoutPending(requestId);
 			waiting.resolve({ kind: "answer", answer });
 		},
 		setMode(next) {
-			if (closed || next === mode) return;
-			if (next === "skip_all" && !deps.skipAllAvailable) {
-				log.debug("skip_all mode ignored without the skip flag");
-				return;
-			}
-			const from = mode;
-			mode = next;
-			emit({ type: "mode_change", mode: next });
-			log.info("mode change", { from, to: next });
-			const waiting = pending;
-			if (waiting === undefined) return;
-			const again = decide(waiting.request, {
-				mode: next,
-				sessionAllows,
-				rules,
-			});
-			switch (again.decision) {
-				case "ask":
-					return;
-				case "allow":
-					pending = undefined;
-					waiting.resolve({ kind: "mode_allow", mode: next });
-					return;
-				case "block":
-					pending = undefined;
-					waiting.resolve({ kind: "mode_block" });
-					return;
-				default: {
-					const _exhaustive: never = again;
-					return _exhaustive;
-				}
-			}
+			changeMode(next);
 		},
 		get mode() {
 			return mode;
@@ -1572,7 +2126,29 @@ export function createAgentSession(deps: AgentDeps): AgentSession {
 				...(window === undefined ? {} : { contextWindow: window }),
 			});
 			log.info("model change", { role, model: `${ref.provider}/${ref.model}` });
+			if (role === "main") announceEffort();
 			return true;
+		},
+		setEffort(level, scope) {
+			if (closed) return false;
+			const key = formatModelRef(current.model);
+			effortPicks = new Map(effortPicks).set(
+				key,
+				level === undefined || scope === "default"
+					? { scope: "default" }
+					: { level, scope },
+			);
+			log.info("effort change", { model: key, effort: level ?? "default" });
+			announceEffort();
+			return true;
+		},
+		get effort() {
+			const level = effortNow().level;
+			const support = effortSupportNow();
+			return {
+				...(level === undefined ? {} : { level }),
+				...(support === undefined ? {} : { support }),
+			};
 		},
 		costReport() {
 			return costBreakdown(calls);
@@ -1715,7 +2291,10 @@ export function createAgentSession(deps: AgentDeps): AgentSession {
 					label: `tool definitions (${definitions.length})`,
 					chars: JSON.stringify(definitions).length,
 				},
-				{ label: "messages", chars: messagesChars },
+				...(memoryText === ""
+					? []
+					: [{ label: "long-term memory", chars: memoryText.length }]),
+				{ label: "messages", chars: messagesChars - lastEdit.savedChars },
 			];
 			const total = rows.reduce((sum, row) => sum + row.chars, 0);
 			return {
@@ -1723,6 +2302,19 @@ export function createAgentSession(deps: AgentDeps): AgentSession {
 				rows,
 				messageCount: conversation.length,
 				estimatedTokens: Math.ceil(total / 4),
+				memory: {
+					notes: deps.memory?.notes.length ?? 0,
+					turns: turnStarts(conversation).length,
+					keptTurns: windowSliding
+						? lastEdit.keptTurns
+						: turnStarts(conversation).length,
+					sliding: windowSliding,
+					clearedResults: lastEdit.cleared,
+					savedTokens: Math.round(lastEdit.savedChars / 4),
+					compactions,
+					summarized:
+						conversation[0] !== undefined && isSummary(conversation[0]),
+				},
 				...(lastInputTokens === undefined ? {} : { lastInputTokens }),
 				...(current.info === undefined
 					? {}

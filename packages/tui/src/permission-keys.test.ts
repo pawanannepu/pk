@@ -8,8 +8,8 @@ import {
 	permissionKeyRows,
 } from "./permission-keys.ts";
 
-describe("nextMode (spec 0006 AC-10)", () => {
-	test("three modes without the skip flag, four with it", () => {
+describe("nextMode (spec 0043 AC-6)", () => {
+	test("four modes without the skip flag, five with it", () => {
 		const lap = (skip: boolean) => {
 			const seen: PermissionMode[] = ["normal"];
 			let mode = nextMode("normal", skip);
@@ -19,8 +19,14 @@ describe("nextMode (spec 0006 AC-10)", () => {
 			}
 			return seen;
 		};
-		expect(lap(false)).toEqual(["normal", "accept_edits", "plan"]);
-		expect(lap(true)).toEqual(["normal", "accept_edits", "plan", "skip_all"]);
+		expect(lap(false)).toEqual(["normal", "accept_edits", "plan", "auto"]);
+		expect(lap(true)).toEqual([
+			"normal",
+			"accept_edits",
+			"plan",
+			"auto",
+			"skip_all",
+		]);
 		expect(nextMode("skip_all", false)).toBe("normal");
 	});
 });

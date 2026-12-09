@@ -142,8 +142,10 @@ export function foldHeadless(
 		case "reasoning_delta":
 		case "tool_call_start":
 		case "tool_run_start":
+		case "subagent_step":
 		case "todo_update":
 		case "mode_change":
+		case "effort_change":
 		case "notice":
 		case "compaction":
 		case "cleared":

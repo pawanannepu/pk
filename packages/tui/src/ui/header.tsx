@@ -51,7 +51,7 @@ export function Header(props: { width: number }) {
 		);
 	};
 
-	const brand = `${g.wordmark} PK`;
+	const brand = "pk";
 	const folder = () =>
 		sanitizeForScreen(
 			tildePath(hud.options.info.projectRoot, hud.options.info.home),

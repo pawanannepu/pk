@@ -30,6 +30,18 @@ export {
 	summaryRequestMessage,
 } from "./compaction.ts";
 /** `AgentError`, for wiring bugs such as two tools with one name. */
+/** Short term memory: the sliding window that clears old tool output once the window fills. */
+export {
+	CLEAR_RATIO,
+	CLEAR_STEP,
+	type ContextEdit,
+	clearedStub,
+	editContext,
+	KEEP_TURNS,
+	turnStarts,
+} from "./context-window.ts";
+/** Effort choices and the session's effort view (spec 0045). */
+export type { EffortChoice, EffortScope, SessionEffort } from "./effort.ts";
 export { AgentError, type AgentErrorCode } from "./errors.ts";
 /** Image attachments (spec 0038). */
 export {
@@ -41,6 +53,8 @@ export {
 	imageAttachment,
 	sniffImageType,
 } from "./images.ts";
+/** Long term memory: the system prompt's index of saved notes. */
+export { MEMORY_INDEX_MAX_CHARS, memorySection } from "./memory.ts";
 /** The prompt context `cli` gathers (instruction files, environment snapshot) and the `/init` prompts (spec 0015). */
 export {
 	type EnvironmentInfo,

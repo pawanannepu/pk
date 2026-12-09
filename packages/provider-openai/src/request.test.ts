@@ -386,3 +386,35 @@ describe("toChatRequest (AC-3)", () => {
 		});
 	});
 });
+
+describe("effort (spec 0045 AC-15)", () => {
+	const hi: Message[] = [
+		{
+			id: msg(1),
+			at: AT,
+			role: "user",
+			content: [{ type: "text", text: "hi" }],
+		},
+	];
+	test("no effort sends no reasoning field", () => {
+		const body = toChatRequest(request(hi), {
+			baseURL: "https://openrouter.ai/api/v1",
+		});
+		expect(body).not.toHaveProperty("reasoning");
+		expect(body).not.toHaveProperty("reasoning_effort");
+	});
+	test("OpenRouter gets reasoning.effort", () => {
+		const body = toChatRequest(request(hi, { effort: "xhigh" }), {
+			baseURL: "https://openrouter.ai/api/v1",
+		});
+		expect(body.reasoning).toEqual({ effort: "xhigh" });
+		expect(body).not.toHaveProperty("reasoning_effort");
+	});
+	test("any other host gets reasoning_effort", () => {
+		const body = toChatRequest(request(hi, { effort: "low" }), {
+			baseURL: "https://api.openai.com/v1",
+		});
+		expect(body.reasoning_effort).toBe("low");
+		expect(body).not.toHaveProperty("reasoning");
+	});
+});

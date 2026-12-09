@@ -204,11 +204,13 @@ export function sessionRecordFromEvent(
 		case "reasoning_delta":
 		case "tool_call_start":
 		case "permission_request":
+		case "subagent_step":
 		case "tool_run_start":
 		case "tool_result":
 		case "notice":
 		case "cleared":
 		case "mode_change": // persisting it is #24's call (spec 0006 AC-13)
+		case "effort_change": // a saved effort lives in settings, not the session (spec 0045)
 			return undefined;
 		default: {
 			const unhandled: never = event;

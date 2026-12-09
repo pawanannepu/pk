@@ -15,6 +15,8 @@ export {
 } from "./adapter.ts";
 /** Maps any call failure to a `ProviderError`, per spec 0019 AC-5. */
 export { type ErrorContext, toProviderError } from "./errors.ts";
+/** The `/v1/models` list parser. */
+export { parseAnthropicModels } from "./models.ts";
 /** Builds the Messages API request from a pk `ModelRequest` (pure), its default `max_tokens`, and the redacted replay prefix. */
 export {
 	DEFAULT_MAX_TOKENS,

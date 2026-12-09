@@ -1,4 +1,5 @@
 import {
+	type CallId,
 	type JsonObject,
 	type TodoItem,
 	type ToolDefinition,
@@ -65,6 +66,8 @@ export interface ToolContext {
 	readonly fs: FileSystem;
 	/** The session's read ledger, real path to latest stamp. Read only. */
 	readonly ledger: ReadonlyMap<string, FileStamp>;
+	/** The call being run, so a tool can tag events about it (the `task` tool, spec 0040). */
+	readonly callId?: CallId;
 }
 
 /** A tool's answer to one call. The loop wraps it into a `ToolResultBlock` with the call's `callId`. */

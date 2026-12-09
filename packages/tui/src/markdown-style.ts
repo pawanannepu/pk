@@ -22,13 +22,13 @@ const scope = (style: Style, extra: ScopeStyle = {}): ScopeStyle => ({
 export function markdownStyles(
 	theme: Theme,
 ): Readonly<Record<string, ScopeStyle>> {
-	const heading = scope(theme.title, { bold: true });
+	const heading = scope(theme.accent, { bold: true });
 	const code = scope(theme.amber);
 	return {
 		default: scope(theme.text),
 		conceal: scope(theme.textFaint),
 		"markup.heading": heading,
-		"markup.heading.1": scope(theme.title, { bold: true, underline: true }),
+		"markup.heading.1": scope(theme.accent, { bold: true, underline: true }),
 		"markup.heading.2": heading,
 		"markup.heading.3": heading,
 		"markup.heading.4": heading,
@@ -40,11 +40,11 @@ export function markdownStyles(
 		"markup.raw": code,
 		"markup.raw.block": code,
 		"markup.quote": scope(theme.textDim, { italic: true }),
-		"markup.list": scope(theme.textDim),
+		"markup.list": scope(theme.accentAlt),
 		"markup.list.checked": scope(theme.green),
 		"markup.list.unchecked": scope(theme.textDim),
 		"markup.link": { underline: true },
-		"markup.link.label": scope(theme.text, { underline: true }),
+		"markup.link.label": scope(theme.accent, { underline: true }),
 		"markup.link.url": scope(theme.textDim, { underline: true }),
 		// Code tokens, for highlighted fenced blocks (AC-3).
 		keyword: scope(theme.red, { bold: theme.mode === "none" }),

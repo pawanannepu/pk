@@ -2,6 +2,8 @@ import { z } from "zod";
 import { jsonSchemaOf } from "./json-schema.ts";
 import {
 	ApiStyle,
+	EffortLevel,
+	EffortSupport,
 	type JsonObject,
 	ModelRefInput,
 	ProviderId,
@@ -49,6 +51,8 @@ export const PermissionMode = z.enum([
 	"accept_edits",
 	"plan",
 	"skip_all",
+	/** A reviewer model judges each risky call (spec 0043). */
+	"auto",
 ]);
 /** The permission mode. */
 export type PermissionMode = z.infer<typeof PermissionMode>;
@@ -76,6 +80,10 @@ export const ModelOverride = z.strictObject({
 	tools: z.boolean().optional(),
 	images: z.boolean().optional(),
 	prices: ModelPrices.optional(),
+	effort: EffortSupport.optional().meta({
+		description:
+			"The effort levels this model takes and its default (spec 0045). An empty levels list turns effort off.",
+	}),
 });
 /** Facts about one model from settings. */
 export type ModelOverride = z.infer<typeof ModelOverride>;
@@ -165,6 +173,7 @@ export const Settings = z
 				main: ModelRefInput.optional(),
 				summarize: ModelRefInput.optional(),
 				subagent: ModelRefInput.optional(),
+				review: ModelRefInput.optional(),
 			})
 			.optional()
 			.meta({
@@ -181,6 +190,13 @@ export const Settings = z
 			.meta({
 				description:
 					'Facts per "provider/model" that add to or correct pk\'s catalog: contextWindow, maxOutput, tools, images, and prices in US dollars per million tokens.',
+			}),
+		effort: z
+			.record(z.string().regex(/^[a-z0-9][a-z0-9_-]*\/.+$/), EffortLevel)
+			.optional()
+			.meta({
+				description:
+					'Saved effort per "provider/model": low, medium, high, xhigh or max (spec 0045). Written by /effort.',
 			}),
 		permissions: z
 			.strictObject({

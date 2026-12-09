@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { Message, StopReason, ToolName } from "./conversation.ts";
-import { CallId, JsonObject, ModelRef } from "./primitives.ts";
+import { CallId, EffortLevel, JsonObject, ModelRef } from "./primitives.ts";
 
 /** What a tool can do, for `@pk/permissions`. Never sent to the model. MCP tools (#36) default to `execute`. */
 export const ToolKind = z.enum(["read", "write", "execute", "network"]);
@@ -36,6 +36,8 @@ export const ModelRequest = z
 			)
 			.readonly(),
 		maxOutputTokens: z.number().int().positive().optional(),
+		/** How hard the model should think (spec 0045). Absent: the adapter sends no effort field. */
+		effort: EffortLevel.optional(),
 	})
 	.readonly();
 /** Everything an adapter needs for one model call. */

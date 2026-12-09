@@ -14,6 +14,12 @@ export {
 } from "./adapter.ts";
 /** Maps any call failure to a `ProviderError`, per the spec's *Error mapping* table. */
 export { type ErrorContext, toProviderError } from "./errors.ts";
+/** `/models` list parsers: OpenAI compatible servers and OpenRouter (with prices). */
+export {
+	parseCompatModels,
+	parseOpenRouterModels,
+	perMillionPrices,
+} from "./models.ts";
 /** Builds the chat request body from a pk `ModelRequest` (pure). */
 export { type ChatRequest, toChatRequest } from "./request.ts";
 /** The pure stream mapper: chunk by chunk, then once at the end. */

@@ -120,6 +120,8 @@ This spec builds pk's walking skeleton (the first thin path that runs through ev
 
   Any `ProviderError` from steps 3 to 6 (`provider.fake_script_invalid`, `provider.no_model`, `provider.unknown_provider`, `provider.unsupported_api`) prints `pk: <message>` on stderr and exits 1. A missing or rejected API key is not checked then: the first turn ends with the `provider.missing_key` or `provider.auth` error block and its `try:` hint. `ERROR_HINTS` gains `"provider.missing_key": "set the env var named above, then restart pk"`.
 
+  _Amended by [spec 0042](../0042-first-run-setup.md):_ bare `pk` no longer exits on `provider.no_model`; it opens the screen on the stand in model `pk/setup` and runs `/setup`. A missing key runs `/login <provider>` first. `pk -p` keeps this behavior.
+
   The screen's `info.mode` is pinned to `"normal"` in #6, because `decide` ignores modes until #7.
 
   Ctrl+C runs `session.close()` (waiting at most 1 s for it), then the existing `guard.shutdown(EXIT.sigint)`, so it still exits 130 with the terminal restored. A screen that closes on its own (`session_ended`) closes the session and exits 0.

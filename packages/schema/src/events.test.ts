@@ -20,12 +20,14 @@ function label(event: AgentEvent): string {
 		case "tool_call_start":
 		case "message":
 		case "permission_request":
+		case "subagent_step":
 		case "tool_run_start":
 		case "tool_result":
 		case "usage":
 		case "todo_update":
 		case "model_change":
 		case "mode_change":
+		case "effort_change":
 		case "notice":
 		case "compaction":
 		case "cleared":
@@ -47,12 +49,14 @@ function missingOne(event: AgentEvent): string {
 		case "tool_call_start":
 		case "message":
 		case "permission_request":
+		case "subagent_step":
 		case "tool_run_start":
 		case "tool_result":
 		case "usage":
 		case "todo_update":
 		case "model_change":
 		case "mode_change":
+		case "effort_change":
 		case "compaction":
 		case "cleared":
 		case "turn_end":

@@ -10,18 +10,24 @@ import { Marker, Words } from "./primitives.tsx";
 const BUILT_IN_HINTS = [
 	"ctrl+o output",
 	"shift+tab mode",
+	"ctrl+e files",
+	"ctrl+s chats",
 	"ctrl+b/f2 rails",
 	"ctrl+c quit",
 ] as const;
 
 /** The legend marker color for a permission mode (AC-9). */
-export function modeTone(mode: PermissionMode): "bracket" | "amber" | "red" {
+export function modeTone(
+	mode: PermissionMode,
+): "bracket" | "amber" | "red" | "accent" {
 	switch (mode) {
 		case "normal":
 		case "plan":
 			return "bracket";
 		case "accept_edits":
 			return "amber";
+		case "auto":
+			return "accent";
 		case "skip_all":
 			return "red";
 		default: {
@@ -48,6 +54,7 @@ export function Footer(props: { width: number; flash?: string }) {
 			{
 				mode: s.mode,
 				model: s.model,
+				...(s.effort === undefined ? {} : { effort: s.effort }),
 				totalTokens: s.usage.totalTokens,
 				costText: formatCost(s.cost, g.rule),
 				contextTokens: s.usage.lastContextTokens,

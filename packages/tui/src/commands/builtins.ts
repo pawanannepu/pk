@@ -1,16 +1,12 @@
 import type { RewindResult } from "@pk/agent";
-import type { PermissionMode, TodoItem } from "@pk/schema";
+import {
+	isNoModel,
+	NO_MODEL_LABEL,
+	type PermissionMode,
+	type TodoItem,
+} from "@pk/schema";
+import { MODE_INFO, parseModeName } from "../modes.ts";
 import { helpLine, type Registry, type SlashCommand } from "./registry.ts";
-
-const MODES: readonly PermissionMode[] = [
-	"normal",
-	"accept_edits",
-	"plan",
-	"skip_all",
-];
-
-const isMode = (value: string): value is PermissionMode =>
-	(MODES as readonly string[]).includes(value);
 
 /** The to do lines `/todos` prints. Pure. */
 export function todoLines(todos: readonly TodoItem[]): readonly string[] {
@@ -61,6 +57,7 @@ export function builtinCommands(
 					...commands.map((c) => helpLine(c, width)),
 					"",
 					"Shift+Tab cycles the permission mode. Ctrl+O shows tool output. Esc stops a running turn.",
+					"Ctrl+E opens the file explorer (Enter opens, @ mentions a file in your prompt). Ctrl+S opens your chats (Enter switches, n starts a new one).",
 				]);
 			},
 		},
@@ -164,21 +161,32 @@ export function builtinCommands(
 		{
 			name: "mode",
 			args: "[mode]",
-			description: "show or set the permission mode",
+			description: "pick a permission mode: manual, accept edits, plan or auto",
 			source: "builtin",
-			run(args, ctx) {
-				const wanted = args.trim().toLowerCase().replace(/-/g, "_");
-				if (wanted === "") {
-					ctx.print("MODE", [
-						`current: ${ctx.session.mode}`,
-						`choices: normal, accept_edits, plan${ctx.info.skipAllAvailable ? ", skip_all" : ""}`,
-					]);
-					return;
+			async run(args, ctx) {
+				const available = MODE_INFO.filter(
+					(m) => m.mode !== "skip_all" || ctx.info.skipAllAvailable,
+				);
+				let wanted: PermissionMode | undefined;
+				if (args.trim() === "") {
+					// spec 0043 AC-6: the picker, each mode with its one line description.
+					const current = ctx.session.mode;
+					wanted = await ctx.pick(
+						"Mode (shift+tab to switch)",
+						available.map((m) => ({
+							label: m.mode === current ? `${m.name} (current)` : m.name,
+							detail: m.description,
+							value: m.mode,
+						})),
+					);
+					if (wanted === undefined) return;
+				} else {
+					wanted = parseModeName(args);
 				}
-				if (!isMode(wanted)) {
+				if (wanted === undefined) {
 					ctx.notice(
 						"warning",
-						`No mode "${args.trim()}". Use normal, accept_edits or plan.`,
+						`No mode "${args.trim()}". Use manual, accept_edits, plan or auto.`,
 					);
 					return;
 				}
@@ -213,7 +221,7 @@ export function builtinCommands(
 				const window = ctx.info.contextWindow;
 				const used = report.lastInputTokens ?? report.estimatedTokens;
 				const lines = [
-					`model: ${report.model.provider}/${report.model.model}`,
+					`model: ${isNoModel(report.model) ? NO_MODEL_LABEL : `${report.model.provider}/${report.model.model}`}`,
 					...report.rows.map(
 						(r) => `${r.label}: ~${thousands(Math.ceil(r.chars / 4))} tokens`,
 					),

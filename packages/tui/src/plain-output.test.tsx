@@ -81,7 +81,7 @@ describe("ASCII (spec 0003 AC-5)", () => {
 		expect(frame).toContain("ERROR");
 	});
 
-	test("the hero is printable ASCII too, with the ASCII art wordmark", async () => {
+	test("the hero is printable ASCII too, with the ASCII art pk", async () => {
 		for (const [env, ascii] of [
 			[{ LANG: "C", TERM: "xterm-256color" }, false],
 			[{ LANG: "en_US.UTF-8" }, true],
@@ -90,7 +90,7 @@ describe("ASCII (spec 0003 AC-5)", () => {
 			try {
 				const frame = t.frame();
 				expect(/^[\x20-\x7e\n]*$/.test(frame)).toBe(true);
-				expect(frame).toContain("|_| |_|\\_\\");
+				expect(frame).toContain("| .__/|_|\\_\\");
 				expect(frame).toContain("type a prompt and press enter");
 			} finally {
 				t.setup.renderer.destroy();

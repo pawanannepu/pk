@@ -1,6 +1,12 @@
 import { describe, expect, test } from "bun:test";
 import { join } from "node:path";
-import { checksumsFile, checkTag, releaseNotes } from "./release.ts";
+import {
+	checksumsFile,
+	checkTag,
+	homebrewFormula,
+	parseSums,
+	releaseNotes,
+} from "./release.ts";
 
 describe("checkTag", () => {
 	test("accepts v plus the package version", () => {
@@ -60,4 +66,54 @@ test("install.sh parses as POSIX sh", () => {
 		join(import.meta.dir, "..", "install.sh"),
 	]);
 	expect(result.exitCode).toBe(0);
+});
+
+describe("homebrewFormula", () => {
+	const sha = (c: string) => c.repeat(64);
+	const sums = parseSums(
+		[
+			`${sha("a")}  pk-darwin-arm64`,
+			`${sha("b")}  pk-darwin-x64`,
+			`${sha("c")}  pk-linux-arm64`,
+			`${sha("d")} *pk-linux-x64`,
+			`${sha("e")}  install.sh`,
+			"",
+		].join("\n"),
+	);
+	const input = {
+		repo: "acme/pk",
+		version: "1.2.3",
+		sums,
+		homepage: "https://acme.github.io/pk/",
+	};
+
+	test("parseSums reads both separators", () => {
+		expect(sums.get("pk-linux-x64")).toBe(sha("d"));
+		expect(sums.size).toBe(5);
+	});
+
+	test("each platform gets its own binary and checksum from the tagged release", () => {
+		const rb = homebrewFormula(input);
+		expect(rb).toContain('version "1.2.3"');
+		expect(rb).toContain('homepage "https://acme.github.io/pk/"');
+		for (const [asset, c] of [
+			["pk-darwin-arm64", "a"],
+			["pk-darwin-x64", "b"],
+			["pk-linux-arm64", "c"],
+			["pk-linux-x64", "d"],
+		] as const) {
+			expect(rb).toContain(
+				`url "https://github.com/acme/pk/releases/download/v1.2.3/${asset}"\n      sha256 "${sha(c)}"`,
+			);
+		}
+		expect(rb).toContain('bin.install Dir["pk-*"].first => "pk"');
+		expect(rb).not.toContain("install.sh");
+	});
+
+	test("a missing binary throws instead of writing a broken formula", () => {
+		const partial = new Map([...sums].filter(([n]) => n !== "pk-linux-arm64"));
+		expect(() => homebrewFormula({ ...input, sums: partial })).toThrow(
+			"pk-linux-arm64",
+		);
+	});
 });

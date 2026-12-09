@@ -13,7 +13,13 @@ import { DEMO_SCRIPT, type DemoEvent, type DemoTurn } from "./demo/script.ts";
 import { createScriptedSession } from "./demo/scripted-session.ts";
 import { initialHudState } from "./hud/state.ts";
 import { createHudStore, type HudStore } from "./hud/store.ts";
-import type { TuiEnv, TuiOptions, TuiSession } from "./session.ts";
+import type {
+	TuiChats,
+	TuiEnv,
+	TuiOptions,
+	TuiSession,
+	TuiWorkspace,
+} from "./session.ts";
 import { TUI_RENDERER_CONFIG, TuiApp } from "./shell.tsx";
 
 /** The environment most screen tests use: UTF-8, 256 colors. */
@@ -40,6 +46,10 @@ export interface MountOptions {
 	readonly commands?: readonly SlashCommand[];
 	/** Prompt history entries, oldest first (spec 0014). */
 	readonly history?: readonly string[];
+	/** The project folder for the file explorer. */
+	readonly workspace?: TuiWorkspace;
+	/** This project's chats for the chats rail. */
+	readonly chats?: TuiChats;
 }
 
 /** A session wrapper that records every `submit`, `respond` and `setMode`. */
@@ -95,6 +105,9 @@ export async function mountTui(options: MountOptions = {}) {
 		get mode() {
 			return inner.mode;
 		},
+		...(inner.clear === undefined
+			? {}
+			: { clear: () => inner.clear?.() ?? false }),
 	};
 	const quits: string[] = [];
 	const historyAppends: string[] = [];
@@ -132,6 +145,8 @@ export async function mountTui(options: MountOptions = {}) {
 					},
 				}
 			: {}),
+		...(options.workspace ? { workspace: options.workspace } : {}),
+		...(options.chats ? { chats: options.chats } : {}),
 		onQuit: () => quits.push("quit"),
 		onSuspend: () => quits.push("suspend"),
 	};
@@ -252,6 +267,11 @@ export function pushSession(start: PermissionMode = "normal"): TuiSession & {
 		},
 		get mode() {
 			return mode;
+		},
+		clear() {
+			queue.push({ ...at({ type: "cleared" }), seq: seq++ });
+			poke();
+			return true;
 		},
 		push(event) {
 			queue.push({ ...event, seq: seq++ });

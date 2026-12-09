@@ -1,11 +1,11 @@
 #!/bin/sh
-# Installs pk (spec 0028 AC-3):
-#   curl -fsSL https://raw.githubusercontent.com/OWNER/pk/main/install.sh | sh
+# Installs pk (spec 0028 AC-3) on macOS, Linux and WSL:
+#   curl -fsSL https://pawanannepu.github.io/pk/install.sh | bash
 # Variables: PK_INSTALL_DIR (default ~/.local/bin), PK_VERSION (a tag like v0.1.0; default latest),
-# PK_REPO (default OWNER/pk).
+# PK_REPO (default pawanannepu/pk).
 set -eu
 
-REPO="${PK_REPO:-OWNER/pk}"
+REPO="${PK_REPO:-pawanannepu/pk}"
 INSTALL_DIR="${PK_INSTALL_DIR:-$HOME/.local/bin}"
 VERSION="${PK_VERSION:-}"
 

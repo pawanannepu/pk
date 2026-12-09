@@ -1,4 +1,6 @@
 import type {
+	EffortLevel,
+	EffortSupport,
 	MicroUsd,
 	ModelOverride,
 	ModelPrices,
@@ -63,6 +65,20 @@ export interface ModelInfo {
 	readonly prices?: ModelPrices;
 	/** Whether the facts came from the catalog or settings rather than defaults. */
 	readonly known: boolean;
+	/** The effort levels the model takes (spec 0045 AC-2). Absent means effort is not supported. */
+	readonly effort?: ModelEffort;
+}
+
+/** A model's effort support and where pk learned it. `levels` is never empty here. */
+export interface ModelEffort extends EffortSupport {
+	readonly source: "settings" | "catalog" | "live";
+}
+
+/** A catalog entry's effort facts; `mode` says which request shape the adapter uses (spec 0045). */
+export interface CatalogEffort {
+	readonly levels: readonly EffortLevel[];
+	readonly default?: EffortLevel;
+	readonly mode: "effort" | "budget";
 }
 
 /** One catalog entry: the facts plus an optional long prompt price tier. */
@@ -75,10 +91,42 @@ export interface CatalogEntry {
 		readonly above: number;
 		readonly prices: ModelPrices;
 	};
+	/** The effort levels this model takes; absent means none. */
+	readonly effort?: CatalogEffort;
 }
 
-/** The day the catalog's facts were read from the vendor's model table. */
-export const CATALOG_DATE = "2026-11-03";
+/** The day the catalog's facts were read from the vendor's model and effort tables. */
+export const CATALOG_DATE = "2026-12-09";
+
+const ALL_LEVELS: readonly EffortLevel[] = [
+	"low",
+	"medium",
+	"high",
+	"xhigh",
+	"max",
+];
+const NO_XHIGH: readonly EffortLevel[] = ["low", "medium", "high", "max"];
+
+const effortOf = (
+	levels: readonly EffortLevel[],
+	byDefault: EffortLevel | undefined,
+	mode: CatalogEffort["mode"] = "effort",
+): CatalogEffort => ({
+	levels,
+	...(byDefault === undefined ? {} : { default: byDefault }),
+	mode,
+});
+
+/** Spec 0045 catalog effort table. */
+const EFFORT_ALL_HIGH = effortOf(ALL_LEVELS, "high");
+const EFFORT_ALL_MEDIUM = effortOf(ALL_LEVELS, "medium");
+const EFFORT_NO_XHIGH = effortOf(NO_XHIGH, "high");
+const EFFORT_BUDGET = effortOf(ALL_LEVELS, undefined, "budget");
+
+const withEffort = (
+	entry: CatalogEntry,
+	effort: CatalogEffort,
+): CatalogEntry => ({ ...entry, effort });
 
 const MILLION = 1_000_000;
 
@@ -104,25 +152,29 @@ export const MODEL_CATALOG: Readonly<
 	Record<ProviderId, Readonly<Record<string, CatalogEntry>>>
 > = {
 	anthropic: {
-		"claude-fable-5-2": claude(8, 40, 0.2),
-		"claude-fable-5-1": claude(10, 50),
-		"claude-fable-5": claude(10, 50),
-		"claude-opus-5-5": claude(4, 20, 0.2),
-		"claude-opus-5": claude(5, 25),
-		"claude-opus-4-8": claude(5, 25),
-		"claude-opus-4-7": claude(5, 25),
-		"claude-opus-4-6": claude(5, 25),
-		"claude-sonnet-5-5": claude(2, 10, 0.1),
-		"claude-sonnet-5": claude(2, 10),
-		"claude-sonnet-4-6": claude(3, 15),
+		"claude-fable-5-2": withEffort(claude(8, 40, 0.2), EFFORT_ALL_HIGH),
+		"claude-fable-5-1": withEffort(claude(10, 50), EFFORT_ALL_HIGH),
+		"claude-fable-5": withEffort(claude(10, 50), EFFORT_ALL_HIGH),
+		"claude-opus-5-5": withEffort(claude(4, 20, 0.2), EFFORT_ALL_MEDIUM),
+		"claude-opus-5": withEffort(claude(5, 25), EFFORT_ALL_HIGH),
+		"claude-opus-4-8": withEffort(claude(5, 25), EFFORT_ALL_HIGH),
+		"claude-opus-4-7": withEffort(claude(5, 25), EFFORT_ALL_HIGH),
+		"claude-opus-4-6": withEffort(claude(5, 25), EFFORT_NO_XHIGH),
+		"claude-sonnet-5-5": withEffort(claude(2, 10, 0.1), EFFORT_ALL_HIGH),
+		"claude-sonnet-5": withEffort(claude(2, 10), EFFORT_ALL_HIGH),
+		"claude-sonnet-4-6": withEffort(claude(3, 15), EFFORT_NO_XHIGH),
 		"claude-haiku-5-5": {
 			...claude(0.1, 0.5),
 			longPrompt: {
 				above: 100_000,
 				prices: { input: 0.5, output: 2.5, cacheWrite: 0.625 },
 			},
+			effort: EFFORT_ALL_MEDIUM,
 		},
-		"claude-haiku-4-5": claude(1, 5, undefined, 200_000, 64_000),
+		"claude-haiku-4-5": withEffort(
+			claude(1, 5, undefined, 200_000, 64_000),
+			EFFORT_BUDGET,
+		),
 	},
 };
 
@@ -151,14 +203,48 @@ export function catalogEntry(ref: ModelRef): CatalogEntry | undefined {
 	return MODEL_CATALOG[ref.model.slice(0, slash)]?.[ref.model.slice(slash + 1)];
 }
 
+/** Support with a source, or `undefined` when it lists no levels. */
+function withSource(
+	support: EffortSupport | CatalogEffort | undefined,
+	source: ModelEffort["source"],
+): ModelEffort | undefined {
+	if (support === undefined || support.levels.length === 0) return undefined;
+	return {
+		levels: support.levels,
+		...(support.default === undefined ? {} : { default: support.default }),
+		source,
+	};
+}
+
+/**
+ * A model's effort support (spec 0045 AC-2): the settings override, then the catalog entry, then
+ * the live list, else `undefined` (not supported). An override with empty `levels` turns it off. Pure.
+ */
+export function effortSupport(
+	ref: ModelRef,
+	overrides?: Readonly<Record<string, ModelOverride>>,
+	live?: EffortSupport,
+): ModelEffort | undefined {
+	const setting = overrides?.[`${ref.provider}/${ref.model}`]?.effort;
+	if (setting !== undefined) return withSource(setting, "settings");
+	const entry = catalogEntry(ref)?.effort;
+	if (entry !== undefined) return withSource(entry, "catalog");
+	return withSource(live, "live");
+}
+
 /**
  * What pk knows about `ref`: the settings override (merged field by field), then the catalog, then
- * defaults. A local preset (ollama, lmstudio) is priced at zero.
+ * defaults. A local preset (ollama, lmstudio) is priced at zero. `liveEffort` is the effort support
+ * the provider's model list reported, used only when settings and the catalog say nothing.
  */
 export function modelInfo(
 	ref: ModelRef,
 	overrides?: Readonly<Record<string, ModelOverride>>,
+	liveEffort?: EffortSupport,
 ): ModelInfo {
+	const effort = effortSupport(ref, overrides, liveEffort);
+	const withEffortFact = (info: ModelInfo): ModelInfo =>
+		effort === undefined ? info : { ...info, effort };
 	const entry = catalogEntry(ref);
 	const local = PROVIDER_PRESETS[ref.provider]?.local === true;
 	const base: ModelInfo =
@@ -173,8 +259,8 @@ export function modelInfo(
 					known: true,
 				};
 	const override = overrides?.[`${ref.provider}/${ref.model}`];
-	if (override === undefined) return base;
-	return {
+	if (override === undefined) return withEffortFact(base);
+	return withEffortFact({
 		contextWindow: override.contextWindow ?? base.contextWindow,
 		maxOutput: override.maxOutput ?? base.maxOutput,
 		tools: override.tools ?? base.tools,
@@ -185,7 +271,7 @@ export function modelInfo(
 				? { prices: base.prices }
 				: {}),
 		known: true,
-	};
+	});
 }
 
 /** The prices for one call, switching to the long prompt tier when the catalog entry has one. */

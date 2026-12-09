@@ -24,6 +24,12 @@ export interface GlyphSet {
 	readonly reasoning: string;
 	readonly newBelow: string;
 	readonly ellipsis: string;
+	/** Leads a subagent's progress line under its task call (spec 0040). */
+	readonly branch: string;
+	/** Output tokens on the busy line (spec 0040). */
+	readonly tokensOut: string;
+	/** Before a quote's author on the busy line (spec 0040). */
+	readonly dash: string;
 	/** Markdown task boxes (spec 0013). */
 	readonly taskOpen: string;
 	readonly taskDone: string;
@@ -33,7 +39,16 @@ export interface GlyphSet {
 	readonly gaugeEmpty: string;
 	readonly spark: readonly string[];
 	readonly spinner: readonly string[];
-	readonly wordmark: string;
+	/** An open and a closed folder in the file explorer. */
+	readonly treeOpen: string;
+	readonly treeClosed: string;
+	/** The new chat row of the chats rail. */
+	readonly plus: string;
+	/** The lane a running subagent draws down the left of its block. */
+	readonly lane: string;
+	/** The left and right arrow keys, in hint lines (spec 0045). */
+	readonly arrowLeft: string;
+	readonly arrowRight: string;
 }
 
 /** The Unicode set: box drawing, geometric shapes and Braille. */
@@ -57,6 +72,9 @@ export const UNICODE_GLYPHS: GlyphSet = {
 	reasoning: "∿",
 	newBelow: "↓",
 	ellipsis: "…",
+	branch: "↳",
+	tokensOut: "↓",
+	dash: "—",
 	taskOpen: "☐",
 	taskDone: "☑",
 	secretDot: "•",
@@ -64,7 +82,12 @@ export const UNICODE_GLYPHS: GlyphSet = {
 	gaugeEmpty: "░",
 	spark: ["▁", "▂", "▃", "▄", "▅", "▆", "▇", "█"],
 	spinner: ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"],
-	wordmark: "◢◣",
+	treeOpen: "▾",
+	treeClosed: "▸",
+	plus: "✚",
+	lane: "┃",
+	arrowLeft: "←",
+	arrowRight: "→",
 };
 
 /** The ASCII set, for non UTF-8 locales and `ui.ascii`. Every glyph is printable ASCII. */
@@ -88,6 +111,9 @@ export const ASCII_GLYPHS: GlyphSet = {
 	reasoning: "~",
 	newBelow: "v",
 	ellipsis: "...",
+	branch: "`-",
+	tokensOut: "v",
+	dash: "--",
 	taskOpen: "[ ]",
 	taskDone: "[x]",
 	secretDot: "*",
@@ -95,7 +121,12 @@ export const ASCII_GLYPHS: GlyphSet = {
 	gaugeEmpty: ".",
 	spark: [" ", ".", ":", "-", "=", "+", "*", "#"],
 	spinner: ["|", "/", "-", "\\"],
-	wordmark: "/\\",
+	treeOpen: "v",
+	treeClosed: ">",
+	plus: "+",
+	lane: "|",
+	arrowLeft: "left",
+	arrowRight: "right",
 };
 
 /**
@@ -114,3 +145,13 @@ export function glyphSet(
 		? UNICODE_GLYPHS
 		: ASCII_GLYPHS;
 }
+
+/**
+ * pk's badge: a bold `pk` inside a small rounded ring, 6 columns by 3 rows. The middle row's sides
+ * frame the word. Not part of the glyph table: ASCII mode draws ASCII art instead.
+ */
+export const PK_BADGE = {
+	top: "╭────╮",
+	side: "│",
+	bottom: "╰────╯",
+} as const;

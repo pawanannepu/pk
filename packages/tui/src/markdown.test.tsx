@@ -12,11 +12,12 @@ const call = demoId("call", 1);
 const turn = demoId("turn", 1);
 
 describe("markdown styles (spec 0013 AC-2, AC-4)", () => {
-	test("truecolor headings are bold in the title color; code is amber", () => {
+	test("truecolor headings are bold in the accent color; bullets accentAlt; code is amber", () => {
 		const theme = resolveTheme("truecolor", "pk");
 		const styles = markdownStyles(theme);
 		expect(styles["markup.heading"]?.bold).toBe(true);
-		expect(styles["markup.heading"]?.fg).toEqual(theme.title.fg);
+		expect(styles["markup.heading"]?.fg).toEqual(theme.accent.fg);
+		expect(styles["markup.list"]?.fg).toEqual(theme.accentAlt.fg);
 		expect(styles["markup.raw"]?.fg).toEqual(theme.amber.fg);
 		expect(styles["markup.strikethrough"]).toEqual({ strikethrough: true });
 	});

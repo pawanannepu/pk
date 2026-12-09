@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { basename } from "node:path";
 import { PkError } from "@pk/env";
-import { releaseAssetName } from "./release.ts";
+import { isHomebrewInstall, releaseAssetName } from "./release.ts";
 
 /** How often the start check asks for the latest release (spec 0039 AC-1). */
 export const UPDATE_CHECK_INTERVAL_MS = 24 * 60 * 60 * 1000;
@@ -139,13 +139,19 @@ export function parseUpdateCache(text: string): UpdateCache | undefined {
 	}
 }
 
+/** How to install a newer pk: `brew upgrade pk` for a Homebrew install, else `pk update`. Pure. */
+export function upgradeCommand(execPath: string): string {
+	return isHomebrewInstall(execPath) ? "brew upgrade pk" : "pk update";
+}
+
 /** The notice for a newer version, or undefined. Pure. */
 export function updateNoticeText(
 	latest: string | undefined,
 	current: string,
+	upgrade = "pk update",
 ): string | undefined {
 	return latest !== undefined && isNewer(latest, current)
-		? `pk ${latest} is available (you have ${current}). Run pk update to install it.`
+		? `pk ${latest} is available (you have ${current}). Run ${upgrade} to install it.`
 		: undefined;
 }
 
@@ -161,6 +167,8 @@ export async function startupUpdateNotice(input: {
 	readonly now: () => number;
 	readonly current: string;
 	readonly repo: string;
+	/** This binary's path, to name the right upgrade command; `pk update` when absent. */
+	readonly execPath?: string;
 }): Promise<string | undefined> {
 	const text = await input.read(input.cachePath).catch(() => undefined);
 	const cache = text === undefined ? undefined : parseUpdateCache(text);
@@ -187,7 +195,11 @@ export async function startupUpdateNotice(input: {
 			)
 			.catch(() => undefined);
 	}
-	return updateNoticeText(cache?.latest, input.current);
+	return updateNoticeText(
+		cache?.latest,
+		input.current,
+		input.execPath === undefined ? undefined : upgradeCommand(input.execPath),
+	);
 }
 
 /** What `pk update` needs (AC-3, AC-4). */
@@ -248,9 +260,15 @@ export async function runUpdate(
 	}
 	if (check) {
 		deps.out(
-			`pk ${release.version} is available (you have ${deps.current}). Run pk update to install it.`,
+			`pk ${release.version} is available (you have ${deps.current}). Run ${upgradeCommand(deps.execPath)} to install it.`,
 		);
 		return;
+	}
+	// Homebrew owns this binary: replacing it here would leave Homebrew's records wrong.
+	if (isHomebrewInstall(deps.execPath)) {
+		throw new UpdateError(
+			`pk was installed with Homebrew. Run brew upgrade pk to install ${release.version}.`,
+		);
 	}
 	const name = basename(deps.execPath);
 	if (name === "bun" || name === "node") {

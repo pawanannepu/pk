@@ -17,9 +17,14 @@ export interface StartMode {
 
 /** What `resolveStartMode` reads: the two flags and the user settings value. */
 export interface StartModeInput {
-	readonly flagMode?: "normal" | "accept_edits" | "plan" | undefined;
+	readonly flagMode?: "normal" | "accept_edits" | "plan" | "auto" | undefined;
 	readonly skipFlag: boolean;
 	readonly settingsMode?: PermissionMode | undefined;
+	/**
+	 * The mode when neither a flag nor the settings set one (spec 0043): `auto` for the full screen,
+	 * `normal` (Manual) for headless runs. Default `normal`.
+	 */
+	readonly defaultMode?: "normal" | "auto";
 }
 
 /** The code of the notice for an ignored `skip_all` setting. */
@@ -31,8 +36,8 @@ export const SKIP_ALL_SETTING_IGNORED_TEXT =
 	'permissions.mode "skip_all" in your settings is ignored. Start pk with --dangerously-skip-permissions to skip all prompts.';
 
 /**
- * Resolves the start mode (spec 0006 AC-7): the skip flag, else `--mode`, else the settings mode,
- * else `normal`. A `skip_all` setting is ignored with a warning, so no settings file can turn it on.
+ * Resolves the start mode (spec 0006 AC-7, spec 0043 AC-5): the skip flag, else `--mode`, else the
+ * settings mode, else `defaultMode`. A `skip_all` setting is ignored with a warning, so no settings file can turn it on.
  * Pure. `cli` rejects `--mode` with the skip flag before calling it.
  */
 export function resolveStartMode(input: StartModeInput): StartMode {
@@ -43,7 +48,7 @@ export function resolveStartMode(input: StartModeInput): StartMode {
 	const { settingsMode } = input;
 	if (settingsMode === "skip_all")
 		return {
-			mode: "normal",
+			mode: input.defaultMode ?? "normal",
 			skipAllAvailable: false,
 			notices: [
 				{
@@ -54,7 +59,7 @@ export function resolveStartMode(input: StartModeInput): StartMode {
 			],
 		};
 	return {
-		mode: settingsMode ?? "normal",
+		mode: settingsMode ?? input.defaultMode ?? "normal",
 		skipAllAvailable: false,
 		notices: [],
 	};

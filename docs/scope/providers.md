@@ -116,3 +116,20 @@ spec [/Use](../specs//Users/pk-pawan/Documents/programming-projects/pk/docs/spec
 - [ ] Test it: `/test gemini native adapter`
 - [ ] Review it (fresh model): `/check review gemini native adapter`
 - [ ] Document it: `/document gemini native adapter`
+
+## Slice 12: Effort levels
+
+### 41. Effort levels · in-progress
+`/effort` opens a slider (Faster to Smarter: low, medium, high, xhigh, max) that sets how hard the main model thinks. It offers only the levels the current model supports, and says plainly when it supports none. Each adapter sends its vendor's own field.
+**Done when:** the bar dims levels the model lacks and explains an unsupported model; Enter saves per model for this project, `s` uses it for this session only; `--effort` works for one run, headless too; with no choice made, requests are unchanged.
+spec [0045](../specs/0045-effort-levels/index.md) · code in packages/provider/src/effort.ts (resolveEffort, effortBudget) and catalog.ts; packages/agent/src/effort.ts and session.ts (setEffort); adapter request.ts files; packages/tui/src/effort-bar.ts and ui/effort-bar.tsx; packages/cli/src/effort-command.ts
+- [x] Design it (spec): `/architect effort levels`
+- [x] Build it: `/develop effort levels`
+  - [x] Schema, catalog effort facts, resolveEffort and the budget rule (AC-1 to AC-5)
+  - [x] Session effort and the Anthropic tracer thread with `--effort` (AC-6 to AC-8, AC-13, AC-15)
+  - [x] OpenAI compatible and Gemini mappings, live list support (AC-3, AC-15)
+  - [x] The `/effort` bar, saving, arguments, status line, `bun run check` (AC-9 to AC-12, AC-14, AC-16)
+- [ ] Verify it: `/check verify effort levels`
+- [ ] Test it: `/test effort levels`
+- [ ] Review it (fresh model): `/check review effort levels`
+- [ ] Document it: `/document effort levels`

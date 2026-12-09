@@ -1,7 +1,7 @@
 # 0037. Subagents: a `task` tool that runs a child agent in a fresh context and returns its summary
 
 **Date**: 2026-12-08
-**Status**: Proposed
+**Status**: Accepted, amended by [0040](0040-subagent-asks-parallel-busy-line.md) (asks now reach you; tasks run in parallel)
 
 ## Summary
 

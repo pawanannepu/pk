@@ -60,3 +60,34 @@ describe("the secret field (spec 0017 AC-5)", () => {
 		}
 	});
 });
+
+describe("the plain ask field (spec 0042 AC-4)", () => {
+	test("shows the text as typed and gives it on Enter", async () => {
+		const got: Array<string | undefined> = [];
+		const ask: SlashCommand = {
+			name: "name",
+			description: "ask for a model name",
+			source: "pk",
+			async run(_args, ctx) {
+				got.push(await ctx.ask("Model name for demo"));
+			},
+		};
+		const t = await mountTui({ commands: [ask], history: [] });
+		try {
+			await t.submit("/name");
+			await t.advance(20);
+			expect(t.frame()).toContain("Model name for demo");
+			await t.setup.mockInput.typeText("gpt-x");
+			await t.advance(20);
+			expect(t.frame()).toContain("gpt-x");
+			expect(t.frame()).toContain("enter ok");
+			t.setup.mockInput.pressEnter();
+			await t.advance(20);
+			expect(got).toEqual(["gpt-x"]);
+			expect(t.frame()).not.toContain("Model name for demo");
+			expect(t.recorded.submits).toEqual([]);
+		} finally {
+			t.setup.renderer.destroy();
+		}
+	});
+});

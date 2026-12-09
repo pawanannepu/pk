@@ -9,9 +9,12 @@
 /** Provider presets, the model catalog, `modelInfo` lookup and `priceUsage` (spec 0018). */
 export {
 	CATALOG_DATE,
+	type CatalogEffort,
 	type CatalogEntry,
 	catalogEntry,
+	effortSupport,
 	MODEL_CATALOG,
+	type ModelEffort,
 	type ModelInfo,
 	modelInfo,
 	PROVIDER_PRESETS,
@@ -19,6 +22,14 @@ export {
 	pricesFor,
 	priceUsage,
 } from "./catalog.ts";
+/** Effort levels: the pure clamp and the thinking budget rule shared by adapters (spec 0045). */
+export {
+	EFFORT_BUDGET_SHARE,
+	effortBudget,
+	MIN_THINKING_BUDGET,
+	type ResolvedEffort,
+	resolveEffort,
+} from "./effort.ts";
 /** `ProviderError`, the sanitized cause it carries, `DEFAULT_RETRYABLE` per code, and helpers. */
 export {
 	DEFAULT_RETRYABLE,

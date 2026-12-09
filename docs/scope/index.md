@@ -53,6 +53,7 @@ _These are recommendations to keep your build orderly, not requirements. Skip an
 | 38 | Subagents | Slice 11 | in-progress | [agent](agent.md) |
 | 39 | Image input | Slice 11 | in-progress | [terminal](terminal.md) |
 | 40 | Self update | Slice 11 | in-progress | [release](release.md) |
+| 41 | Effort levels | Slice 12 | in-progress | [providers](providers.md) |
 
 Deferred (no slice yet): Windows support, screen reader mode, Linux musl support. See [release](release.md#deferred).
 
@@ -71,11 +72,12 @@ Deferred (no slice yet): Windows support, screen reader mode, Linux musl support
 - **Slice 9 (30 to 31):** subscription sign in where providers officially allow it, and a native Gemini adapter.
 - **Slice 10 (32 to 33):** OS level command sandbox, undo.
 - **Slice 11 (34 to 40):** extensibility: custom commands, hooks, MCP, web tools, subagents, images, self update.
+- **Slice 12 (41):** effort levels: `/effort` picks how hard the model thinks, only from the levels it supports.
 
 ## Epics
 
 - [foundations](foundations.md): 4 done. Stack, standards, data model, terminal UI foundation.
-- [providers](providers.md): 1 done, 7 planned. The provider layer, adapters, login, catalog, model roles, costs, subscription sign in.
+- [providers](providers.md): 1 done, 8 planned. The provider layer, adapters, login, catalog, model roles, costs, subscription sign in, effort levels.
 - [agent](agent.md): 1 done, 6 planned. The loop, context, system prompt, sessions, compaction, hooks, subagents.
 - [tools](tools.md): 6 planned. File, shell, search, to do, MCP and web tools.
 - [safety](safety.md): 1 done, 3 planned. Permission prompts, rules, sandbox, undo.

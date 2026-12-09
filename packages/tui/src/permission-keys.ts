@@ -1,32 +1,11 @@
-import type { PermissionMode, ToolKind } from "@pk/schema";
+import type { AskReason, ToolKind } from "@pk/schema";
 import { cellWidth, sanitizeForScreen } from "./text.ts";
 
 /** The note field keeps at most this many code points (spec 0006 AC-6). */
 export const NOTE_MAX_CHARS = 500;
 
-/**
- * The next mode on Shift+Tab (spec 0006 AC-10): `normal → accept_edits → plan → normal`, with
- * `skip_all` after `plan` only when it is available. Pure.
- */
-export function nextMode(
-	mode: PermissionMode,
-	skipAllAvailable: boolean,
-): PermissionMode {
-	switch (mode) {
-		case "normal":
-			return "accept_edits";
-		case "accept_edits":
-			return "plan";
-		case "plan":
-			return skipAllAvailable ? "skip_all" : "normal";
-		case "skip_all":
-			return "normal";
-		default: {
-			const unreachable: never = mode;
-			return unreachable;
-		}
-	}
-}
+/** The next mode on Shift+Tab (spec 0043), kept here for older imports. */
+export { nextMode } from "./modes.ts";
 
 /**
  * The note draft as you type or paste it: newlines and tabs become single spaces, controls and
@@ -55,9 +34,16 @@ function sessionLabel(kind: ToolKind): string {
 export function permissionKeyRows(
 	kind: ToolKind,
 	width: number,
+	reason?: AskReason,
 ): readonly [string, string] {
-	const first = `[y] allow once  ${sessionLabel(kind)}`;
-	const second = "[n] deny  [e] deny and explain";
+	// spec 0043 AC-6: a plan approval's choices, on the same keys.
+	const plan = reason === "plan_approval";
+	const first = plan
+		? "[a] yes, and use auto mode  [y] yes, manually approve edits"
+		: `[y] allow once  ${sessionLabel(kind)}`;
+	const second = plan
+		? "[n] no, keep planning  [e] keep planning with a note"
+		: "[n] deny  [e] deny and explain";
 	const whole = `${first}  ${second}`;
 	return cellWidth(whole) <= width ? [whole, ""] : [first, second];
 }

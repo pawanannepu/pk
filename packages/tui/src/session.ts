@@ -3,6 +3,7 @@ import type { Logger } from "@pk/env";
 import type {
 	AgentEvent,
 	CostBreakdown,
+	EffortLevel,
 	ModelRef,
 	ModelRole,
 	PermissionAnswer,
@@ -11,6 +12,7 @@ import type {
 	TodoItem,
 } from "@pk/schema";
 import type { SlashCommand } from "./commands/registry.ts";
+import type { EffortBarSupport } from "./effort-bar.ts";
 
 /**
  * The port the screen drives a session through (spec 0003). `tui` reads core state only from
@@ -51,6 +53,21 @@ export interface TuiSession {
 		readonly main: ModelRef;
 		readonly summarize?: ModelRef;
 		readonly subagent?: ModelRef;
+		/** The auto mode reviewer (spec 0043). */
+		readonly review?: ModelRef;
+	};
+	/**
+	 * Sets the main model's effort for this run, at any time; emits `effort_change` (spec 0045 AC-7).
+	 * Absent in the demo, where `/effort` says it is unavailable.
+	 */
+	setEffort?(
+		level: EffortLevel | undefined,
+		scope: "saved" | "session" | "default",
+	): boolean;
+	/** The main model's effort now and the levels it takes (spec 0045 AC-7). */
+	readonly effort?: {
+		readonly level?: EffortLevel;
+		readonly support?: EffortBarSupport;
 	};
 }
 
@@ -106,6 +123,43 @@ export interface TuiExit {
 	readonly reason: "quit" | "session_ended";
 }
 
+/** One entry of a project folder, for the file explorer. */
+export interface WorkspaceEntry {
+	readonly name: string;
+	readonly kind: "dir" | "file";
+}
+
+/**
+ * The project folder, read only, for the file explorer. Paths are relative to the project root,
+ * with `/` separators; `""` is the root. `cli` builds it on `node:fs`.
+ */
+export interface TuiWorkspace {
+	/** A folder's entries, folders first, then by name. Hidden noise (`.git`) is left out. */
+	list(dir: string): Promise<readonly WorkspaceEntry[]>;
+	/** A text file's head, or `undefined` when it cannot be read or is binary. */
+	read(path: string): Promise<string | undefined>;
+}
+
+/** One saved chat of this project, for the chats rail. */
+export interface ChatSummary {
+	readonly id: string;
+	/** The first prompt, cut short. */
+	readonly title: string;
+	/** ISO time of the last activity. */
+	readonly lastAt: string;
+	readonly messages: number;
+}
+
+/** This project's chats (saved sessions): list them and open an older one in place. */
+export interface TuiChats {
+	/** Saved chats, newest first, the current one included when it has been saved. */
+	list(): Promise<readonly ChatSummary[]>;
+	/** The id the current chat is saved under. */
+	current(): string | undefined;
+	/** Opens a saved chat: its messages replace the current conversation. */
+	open(id: string): Promise<void>;
+}
+
 /** Everything `startTui` needs. Plain arguments, wired by `cli`. */
 export interface TuiOptions {
 	readonly session: TuiSession;
@@ -135,6 +189,14 @@ export interface TuiOptions {
 	 * instead. Returns `undefined` when it could not be read; unset outside tmux.
 	 */
 	readonly tmuxPassthrough?: () => "on" | "off" | undefined;
+	/** The project folder for the file explorer in the left rail. */
+	readonly workspace?: TuiWorkspace;
+	/** This project's chats for the chats rail. */
+	readonly chats?: TuiChats;
+	/** A model's prices per million tokens, from the live model directory, for the cost rail. */
+	readonly priceOf?: (
+		ref: ModelRef,
+	) => { readonly input: number; readonly output: number } | undefined;
 	/** Ctrl+C. The terminal is in raw mode, so it arrives as a key; `cli` maps it to its own SIGINT path. */
 	readonly onQuit?: () => void;
 	/** Ctrl+Z, mapped by `cli` to SIGTSTP. */

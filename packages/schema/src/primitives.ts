@@ -113,7 +113,7 @@ export const ApiStyle = z.enum(["openai_chat", "anthropic_messages", "gemini"]);
 export type ApiStyle = z.infer<typeof ApiStyle>;
 
 /** What a model is used for (#21): the main conversation, summarizing, or subagents. */
-export const ModelRole = z.enum(["main", "summarize", "subagent"]);
+export const ModelRole = z.enum(["main", "summarize", "subagent", "review"]);
 /** What a model is used for. */
 export type ModelRole = z.infer<typeof ModelRole>;
 
@@ -138,6 +138,9 @@ function modelRefStringProblem(value: string): string | undefined {
 	}
 	if (slash === value.length - 1) {
 		return 'the model part after the first "/" is empty';
+	}
+	if (value[slash + 1] === "/" || /\s/.test(value)) {
+		return 'the model part must not start with "/" or hold spaces, like "openrouter/anthropic/claude-x"';
 	}
 	return undefined;
 }
@@ -176,3 +179,58 @@ export type ModelRefInput = z.input<typeof ModelRefInput>;
 export function formatModelRef(ref: ModelRef): string {
 	return `${ref.provider}/${ref.model}`;
 }
+
+/**
+ * The main model while none is set up (spec 0042): no real provider serves it, so screens show
+ * `NO_MODEL_LABEL` in its place, never this reference.
+ */
+export const NO_MODEL: ModelRef = { provider: "pk", model: "setup" };
+
+/** What screens show for `NO_MODEL`. */
+export const NO_MODEL_LABEL = "no model";
+
+/** True when `ref` is `NO_MODEL`, the state before setup or after its key is removed. Pure. */
+export function isNoModel(ref: ModelRef): boolean {
+	return ref.provider === NO_MODEL.provider && ref.model === NO_MODEL.model;
+}
+
+/** The five effort levels in order, from fastest to smartest (spec 0045 AC-1). */
+export const EFFORT_LEVELS = ["low", "medium", "high", "xhigh", "max"] as const;
+
+/** How hard a model thinks before it answers. Adapters turn it into their vendor's own field. */
+export const EffortLevel = z.enum(EFFORT_LEVELS);
+/** How hard a model thinks before it answers. */
+export type EffortLevel = z.infer<typeof EffortLevel>;
+
+function inEffortOrder(levels: readonly EffortLevel[]): boolean {
+	return levels.every(
+		(level, i) =>
+			i === 0 ||
+			EFFORT_LEVELS.indexOf(level) >
+				EFFORT_LEVELS.indexOf(levels[i - 1] ?? "low"),
+	);
+}
+
+/**
+ * Which effort levels a model takes, and its own default when known (spec 0045 AC-2). `levels` is
+ * an ordered subset of `EFFORT_LEVELS` without repeats; an empty list (only in settings) turns
+ * support off. `default` must be one of `levels`.
+ */
+export const EffortSupport = z
+	.strictObject({
+		levels: z
+			.array(EffortLevel)
+			.readonly()
+			.refine(
+				inEffortOrder,
+				"levels must be in order low, medium, high, xhigh, max, without repeats",
+			),
+		default: EffortLevel.optional(),
+	})
+	.refine(
+		(s) => s.default === undefined || s.levels.includes(s.default),
+		"default must be one of levels",
+	)
+	.readonly();
+/** Which effort levels a model takes. */
+export type EffortSupport = z.infer<typeof EffortSupport>;

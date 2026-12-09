@@ -3,6 +3,7 @@ import { PkError } from "@pk/env";
 /** The stable codes a tool failure carries. Each one's `message` is the text the model sees. */
 export type ToolErrorCode =
 	| "tool.outside_project"
+	| "tool.memory_missing"
 	| "tool.not_found"
 	| "tool.is_directory"
 	| "tool.not_regular_file"

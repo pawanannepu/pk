@@ -86,6 +86,32 @@
 							"pattern": "^[a-z0-9][a-z0-9_-]{0,31}/.+$"
 						}
 					]
+				},
+				"review": {
+					"anyOf": [
+						{
+							"type": "object",
+							"properties": {
+								"provider": {
+									"type": "string",
+									"pattern": "^[a-z0-9][a-z0-9_-]{0,31}$"
+								},
+								"model": {
+									"type": "string",
+									"minLength": 1
+								}
+							},
+							"required": [
+								"provider",
+								"model"
+							]
+						},
+						{
+							"type": "string",
+							"description": "A model as \"provider/model\", split at the first \"/\", for example \"openrouter/anthropic/claude-x\".",
+							"pattern": "^[a-z0-9][a-z0-9_-]{0,31}/.+$"
+						}
+					]
 				}
 			},
 			"additionalProperties": false
@@ -204,9 +230,60 @@
 							"output"
 						],
 						"additionalProperties": false
+					},
+					"effort": {
+						"description": "The effort levels this model takes and its default (spec 0045). An empty levels list turns effort off.",
+						"type": "object",
+						"properties": {
+							"levels": {
+								"type": "array",
+								"items": {
+									"type": "string",
+									"enum": [
+										"low",
+										"medium",
+										"high",
+										"xhigh",
+										"max"
+									]
+								}
+							},
+							"default": {
+								"type": "string",
+								"enum": [
+									"low",
+									"medium",
+									"high",
+									"xhigh",
+									"max"
+								]
+							}
+						},
+						"required": [
+							"levels"
+						],
+						"additionalProperties": false
 					}
 				},
 				"additionalProperties": false
+			}
+		},
+		"effort": {
+			"description": "Saved effort per \"provider/model\": low, medium, high, xhigh or max (spec 0045). Written by /effort.",
+			"type": "object",
+			"propertyNames": {
+				"type": "string",
+				"pattern": "^[a-z0-9][a-z0-9_-]*\\/.+$"
+			},
+			"additionalProperties": {
+				"type": "string",
+				"enum": [
+					"low",
+					"medium",
+					"high",
+					"xhigh",
+					"max"
+				]
 			}
 		},
 		"permissions": {
@@ -219,7 +296,8 @@
 						"normal",
 						"accept_edits",
 						"plan",
-						"skip_all"
+						"skip_all",
+						"auto"
 					]
 				},
 				"allow": {

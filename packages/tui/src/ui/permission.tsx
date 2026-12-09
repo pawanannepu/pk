@@ -1,6 +1,6 @@
 import type { InputRenderable } from "@opentui/core";
 import { redact } from "@pk/env";
-import type { AskReason, ToolKind } from "@pk/schema";
+import type { AskReason, SubagentRef, ToolKind } from "@pk/schema";
 import { type Accessor, For, Show } from "solid-js";
 import type { PendingPermission } from "../hud/state.ts";
 import { PERMISSION_JSON_ROWS } from "../hud-constants.ts";
@@ -43,6 +43,12 @@ export function reasonWords(reason: AskReason): string {
 			return "always asks: ask rule";
 		case "unsandboxed":
 			return "always asks: runs outside the sandbox";
+		case "protected_path":
+			return "always asks: protected path";
+		case "auto_paused":
+			return "auto mode paused: approve to resume it";
+		case "plan_approval":
+			return "ready to code? the plan is above";
 		default: {
 			const unreachable: never = reason;
 			return unreachable;
@@ -102,9 +108,11 @@ export function PermissionPanel(props: {
 	const hud = useHud();
 	const g = hud.glyphs;
 	const inner = () => props.width - 6;
+	// spec 0043: a plan approval shows the plan in the transcript, not as JSON here.
+	const plan = () => props.request.reason === "plan_approval";
 	const json = () =>
 		jsonRows(
-			props.request.call.input,
+			plan() ? {} : props.request.call.input,
 			inner(),
 			Math.max(
 				0,
@@ -113,11 +121,13 @@ export function PermissionPanel(props: {
 					props.maxHeight -
 						PERMISSION_FIXED_ROWS -
 						1 -
-						(props.request.reason === undefined ? 0 : 1),
+						(props.request.reason === undefined ? 0 : 1) -
+						(props.request.via === undefined ? 0 : 1),
 				),
 			),
 		);
-	const keys = () => permissionKeyRows(props.request.kind, inner());
+	const keys = () =>
+		permissionKeyRows(props.request.kind, inner(), props.request.reason);
 	// What the note field reads on its first row.
 	const notePrompt = `note ${g.caret} `;
 	const decoder = new TextDecoder();
@@ -130,13 +140,30 @@ export function PermissionPanel(props: {
 	return (
 		<Panel
 			width={props.width}
-			title="PERMISSION"
-			subtitle={`${sanitizeForScreen(props.request.call.name)} wants to ${kindVerb(props.request.kind)}`}
+			title={plan() ? "PLAN" : "PERMISSION"}
+			subtitle={
+				plan()
+					? "pk has a plan"
+					: `${sanitizeForScreen(props.request.call.name)} wants to ${kindVerb(props.request.kind)}`
+			}
 			right={props.queued > 1 ? `1 of ${props.queued}` : undefined}
 			accent="amber"
 			padY={1}
 			fill={hud.theme().surfaceBg}
 		>
+			<Show when={props.request.via}>
+				{(via: Accessor<SubagentRef>) => (
+					<text selectable={false} wrapMode="none">
+						<Words tone="amber">
+							{truncateMiddle(
+								`subagent ${g.info} ${sanitizeForScreen(via().description)}`,
+								inner(),
+								g.ellipsis,
+							)}
+						</Words>
+					</text>
+				)}
+			</Show>
 			<Show when={target()}>
 				<text selectable={false} wrapMode="none">
 					<Words tone="text">{target()}</Words>
@@ -149,14 +176,14 @@ export function PermissionPanel(props: {
 					</text>
 				)}
 			</Show>
-			<For each={json().lines}>
+			<For each={plan() ? [] : json().lines}>
 				{(line) => (
 					<text selectable={false} wrapMode="char">
 						<Words tone="textDim">{line}</Words>
 					</text>
 				)}
 			</For>
-			<Show when={json().cut}>
+			<Show when={!plan() && json().cut}>
 				<text selectable={false}>
 					<Words tone="textDim">{g.ellipsis}</Words>
 				</text>

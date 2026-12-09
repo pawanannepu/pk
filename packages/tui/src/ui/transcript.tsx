@@ -1,7 +1,7 @@
 import { RGBA } from "@opentui/core";
 import { type ResultOutcome, ToolDisplayDetails } from "@pk/schema";
 import { type Accessor, Index, Match, Show, Switch } from "solid-js";
-import { formatBytes, formatDuration } from "../format.ts";
+import { formatBytes, formatDuration, formatMicroUsd } from "../format.ts";
 import type { NoticeLevel, ToolView, TranscriptItem } from "../hud/state.ts";
 import { DIFF_MAX_LINES } from "../hud-constants.ts";
 import { cutPatch } from "../patch.ts";
@@ -13,7 +13,7 @@ import {
 } from "../text.ts";
 import { useHud } from "./context.tsx";
 import { ReplyMarkdown } from "./markdown.tsx";
-import { Panel, Spinner, StatusGlyph, Words } from "./primitives.tsx";
+import { Decor, Panel, Spinner, StatusGlyph, Words } from "./primitives.tsx";
 
 type Of<K extends TranscriptItem["kind"]> = Extract<
 	TranscriptItem,
@@ -25,12 +25,34 @@ const INDENT = 2;
 /** Tool names are padded to this many cells so targets line up. */
 const NAME_CELLS = 12;
 
+/** Prompt lines shown before the rest is counted instead. */
+export const PROMPT_SHOWN_LINES = 12;
+
+/** A long text's first `PROMPT_SHOWN_LINES` lines and how many are hidden. Pure. */
+export function collapseLines(
+	text: string,
+	max: number = PROMPT_SHOWN_LINES,
+): { readonly text: string; readonly hidden: number } {
+	const lines = text.split("\n");
+	if (lines.length <= max + 2) return { text, hidden: 0 };
+	return { text: lines.slice(0, max).join("\n"), hidden: lines.length - max };
+}
+
+/**
+ * Your prompt (spec 0040): a tinted block with an amber bar on its left, set apart from the replies by
+ * blank rows, so each turn is easy to find when scrolling back.
+ */
 function UserItem(props: { item: Of<"user">; first: boolean }) {
 	const hud = useHud();
 	const g = hud.glyphs;
+	// A long prompt (a big paste) shows its head and a count, so it never floods the transcript.
+	const shown = () => collapseLines(sanitizeForScreen(props.item.text));
 	return (
 		<box
 			marginTop={props.first ? 0 : 1}
+			marginBottom={1}
+			backgroundColor={hud.theme().surfaceBg}
+			paddingRight={1}
 			border={["left"]}
 			customBorderChars={{
 				topLeft: g.bar,
@@ -45,16 +67,21 @@ function UserItem(props: { item: Of<"user">; first: boolean }) {
 				rightT: g.bar,
 				cross: g.bar,
 			}}
-			borderColor={hud.theme().bracket.fg ?? RGBA.defaultForeground()}
+			borderColor={hud.theme().accent.fg ?? RGBA.defaultForeground()}
 			paddingLeft={1}
 			flexShrink={0}
 		>
 			<box flexDirection="row">
 				<text selectable={false} width={2} wrapMode="none">
-					<Words tone="title">{`${g.caret} `}</Words>
+					<Words tone="accent">{`${g.caret} `}</Words>
 				</text>
 				<text wrapMode="word" flexGrow={1}>
-					<Words tone="text">{sanitizeForScreen(props.item.text)}</Words>
+					<Words tone="text">{shown().text}</Words>
+					<Show when={shown().hidden > 0}>
+						<Words tone="textDim">
+							{`\n${g.ellipsis} [+${shown().hidden} more lines]`}
+						</Words>
+					</Show>
 				</text>
 			</box>
 		</box>
@@ -181,7 +208,6 @@ function ErrorItem(props: { item: Of<"error">; width: number }) {
 	);
 }
 
-/** The right side of a tool line: size and duration, elapsed while running, or the error line. */
 /** The dim state word of a denied, blocked or not run call (spec 0006 AC-12). */
 export function outcomeWord(outcome: ResultOutcome): string {
 	switch (outcome) {
@@ -198,6 +224,32 @@ export function outcomeWord(outcome: ResultOutcome): string {
 	}
 }
 
+/**
+ * A finished call's result in a few words (spec 0040): a task's tool calls, a file change's line
+ * counts, a command's exit code, the output's line count, or its size. Pure.
+ */
+export function resultSummary(tool: ToolView): string {
+	if (tool.subagent !== undefined) {
+		const n = tool.subagent.toolCalls;
+		return `${n} tool ${n === 1 ? "call" : "calls"}`;
+	}
+	const display = tool.display;
+	const changed = (display?.files ?? []).filter(
+		(f) => f.added !== undefined || f.removed !== undefined,
+	);
+	if (changed.length > 0) {
+		const added = changed.reduce((sum, f) => sum + (f.added ?? 0), 0);
+		const removed = changed.reduce((sum, f) => sum + (f.removed ?? 0), 0);
+		return `+${added} -${removed}`;
+	}
+	if (display?.timedOut === true) return "timed out";
+	if (display?.exitCode !== undefined) return `exit ${display.exitCode}`;
+	const lines = (tool.preview?.length ?? 0) + (tool.previewMore ?? 0);
+	if (lines > 1) return `${lines} lines`;
+	return formatBytes(tool.sizeBytes ?? 0);
+}
+
+/** The right side of a tool line: elapsed while running, a short result and duration, or the error. */
 function toolRight(tool: ToolView, now: number, dot: string): string {
 	switch (tool.state) {
 		case "pending":
@@ -205,7 +257,7 @@ function toolRight(tool: ToolView, now: number, dot: string): string {
 		case "running":
 			return `running ${formatDuration(now - (tool.runAt ?? now))}`;
 		case "done":
-			return `${formatBytes(tool.sizeBytes ?? 0)} ${dot} ${formatDuration(tool.durationMs ?? 0)}`;
+			return `${resultSummary(tool)} ${dot} ${formatDuration(tool.durationMs ?? 0)}`;
 		case "failed":
 			return tool.outcome === undefined
 				? sanitizeForScreen(tool.errorLine ?? "")
@@ -298,7 +350,212 @@ function PreviewView(props: { preview: ToolPreview }) {
 	);
 }
 
+/** A task call's label from its input, for its line's target (spec 0040). */
+function taskLabel(tool: ToolView): string | undefined {
+	if (tool.name !== "task") return undefined;
+	const description = tool.input?.description;
+	return typeof description === "string"
+		? sanitizeForScreen(description.split("\n")[0] ?? "")
+		: undefined;
+}
+
+/** A plan waiting for approval (spec 0043): an accent bar, a title, and the plan as markdown. */
+function PlanItem(props: { item: Of<"plan"> }) {
+	const hud = useHud();
+	const g = hud.glyphs;
+	return (
+		<box
+			marginTop={1}
+			marginLeft={INDENT}
+			flexShrink={0}
+			flexDirection="column"
+			border={["left"]}
+			customBorderChars={{
+				topLeft: g.bar,
+				topRight: g.bar,
+				bottomLeft: g.bar,
+				bottomRight: g.bar,
+				horizontal: " ",
+				vertical: g.bar,
+				topT: g.bar,
+				bottomT: g.bar,
+				leftT: g.bar,
+				rightT: g.bar,
+				cross: g.bar,
+			}}
+			borderColor={hud.theme().accent.fg ?? RGBA.defaultForeground()}
+			paddingLeft={1}
+		>
+			<text selectable={false} wrapMode="none">
+				<Words tone="accent">PLAN</Words>
+				<Words tone="textDim">{`  ${g.info} waiting for your approval`}</Words>
+			</text>
+			<ReplyMarkdown
+				text={sanitizeForScreen(props.item.text)}
+				streaming={false}
+			/>
+		</box>
+	);
+}
+
+/** The dim rule that closes a finished turn (spec 0040): `── 1m 05s · 12 tool calls · $0.28 ──`. */
+function TurnSummaryItem(props: { item: Of<"turn_summary"> }) {
+	const g = useHud().glyphs;
+	const n = () => props.item.toolCalls;
+	const sep = ` ${g.info} `;
+	return (
+		<box paddingLeft={INDENT} marginTop={1} flexShrink={0}>
+			<text selectable={false} wrapMode="none">
+				<Decor tone="textFaint">{`${g.rule.repeat(2)} `}</Decor>
+				<Words tone="accent">{formatDuration(props.item.durationMs)}</Words>
+				<Show when={n() > 0}>
+					<Decor tone="textFaint">{sep}</Decor>
+					<Words tone="textDim">{`${n()} tool ${n() === 1 ? "call" : "calls"}`}</Words>
+				</Show>
+				<Show when={props.item.microUsd !== undefined}>
+					<Decor tone="textFaint">{sep}</Decor>
+					<Words tone="accentAlt">
+						{formatMicroUsd(props.item.microUsd ?? 0)}
+					</Words>
+				</Show>
+				<Decor tone="textFaint">{` ${g.rule.repeat(2)}`}</Decor>
+			</text>
+		</box>
+	);
+}
+
+/** The comet that runs along a working subagent's lane: a bright head with a fading tail. Pure. */
+export function cometLine(
+	width: number,
+	frame: number,
+): {
+	readonly before: string;
+	readonly tail: string;
+	readonly head: string;
+	readonly after: string;
+} {
+	const w = Math.max(6, width);
+	const tailLen = Math.min(6, Math.floor(w / 4));
+	const h = frame % (w + tailLen);
+	const tailStart = Math.max(0, h - tailLen);
+	const before = Math.min(w, tailStart);
+	const tail = Math.max(0, Math.min(w, h) - tailStart);
+	const head = h < w ? 1 : 0;
+	return {
+		before: "\u2500".repeat(before),
+		tail: "\u2501".repeat(tail),
+		head: head === 1 ? "\u25cf" : "",
+		after: "\u2500".repeat(Math.max(0, w - before - tail - head)),
+	};
+}
+
+/**
+ * A subagent's block (a `task` call): a violet lane down its left edge, its label, and while it works
+ * its current step and a comet running along the lane, so you can see at a glance that a subagent
+ * is doing the work. When it ends the lane closes with its result.
+ */
+function SubagentItem(props: { tool: ToolView; width: number }) {
+	const hud = useHud();
+	const g = hud.glyphs;
+	const t = () => props.tool;
+	const running = () => t().state === "running" || t().state === "pending";
+	const label = () =>
+		truncateEnd(
+			taskLabel(t()) ?? "subagent",
+			Math.max(8, props.width - INDENT - 30),
+			g.ellipsis,
+		);
+	const right = () => toolRight(t(), hud.now(), g.info);
+	const step = () => {
+		const s = t().subagent;
+		if (s === undefined) return `starting${g.ellipsis}`;
+		return truncateMiddle(
+			sanitizeForScreen(s.step),
+			Math.max(8, props.width - INDENT - 24),
+			g.ellipsis,
+		);
+	};
+	const calls = () => t().subagent?.toolCalls ?? 0;
+	const comet = () => cometLine(props.width - INDENT - 6, hud.frame());
+	const asciiComet = () => hud.glyphs.lane === "|";
+	return (
+		<box
+			flexDirection="column"
+			flexShrink={0}
+			paddingLeft={INDENT}
+			marginTop={1}
+			marginBottom={1}
+		>
+			<text wrapMode="none">
+				<Decor tone="violet">{`${g.cornerTL}${g.rule} `}</Decor>
+				<StatusGlyph state={t().state} />
+				<span style={{ ...hud.theme().violet, bold: true }}>
+					{" subagent "}
+				</span>
+				<Words tone="text">{label()}</Words>
+				<Words tone="textDim">{`  ${right()}`}</Words>
+			</text>
+			<Show
+				when={running()}
+				fallback={
+					<text wrapMode="none">
+						<Decor tone="violet">{`${g.cornerBL}${g.rule} `}</Decor>
+						<Words tone={t().state === "failed" ? "red" : "textDim"}>
+							{t().state === "failed"
+								? sanitizeForScreen(t().errorLine ?? "failed")
+								: `finished ${g.info} ${calls()} tool ${calls() === 1 ? "call" : "calls"} ${g.info} summary returned to pk`}
+						</Words>
+					</text>
+				}
+			>
+				<text wrapMode="none">
+					<Decor tone="violet">{`${g.lane}  `}</Decor>
+					<Spinner />
+					<Words tone="text">{` ${step()}`}</Words>
+					<Words tone="textDim">
+						{` ${g.info} ${calls()} tool ${calls() === 1 ? "call" : "calls"}`}
+					</Words>
+				</text>
+				<text wrapMode="none">
+					<Decor tone="violet">{`${g.lane}  `}</Decor>
+					<Show
+						when={!asciiComet()}
+						fallback={
+							<Decor tone="violet">{".".repeat((hud.frame() % 3) + 1)}</Decor>
+						}
+					>
+						<Decor tone="line">{comet().before}</Decor>
+						<Decor tone="violet">{comet().tail}</Decor>
+						<span style={{ ...hud.theme().title, bold: true }}>
+							{comet().head}
+						</span>
+						<Decor tone="line">{comet().after}</Decor>
+					</Show>
+				</text>
+				<text wrapMode="none">
+					<Decor tone="violet">{`${g.cornerBL}${g.rule}`}</Decor>
+				</text>
+			</Show>
+		</box>
+	);
+}
+
 function ToolItem(props: { item: Of<"tool">; width: number }) {
+	const hud = useHud();
+	const tool = () => hud.store.state().tools[props.item.callId];
+	return (
+		<Show
+			when={tool()?.name === "task" ? tool() : undefined}
+			fallback={<PlainToolItem item={props.item} width={props.width} />}
+		>
+			{(t: Accessor<ToolView>) => (
+				<SubagentItem tool={t()} width={props.width} />
+			)}
+		</Show>
+	);
+}
+
+function PlainToolItem(props: { item: Of<"tool">; width: number }) {
 	const hud = useHud();
 	const g = hud.glyphs;
 	const tool = () => hud.store.state().tools[props.item.callId];
@@ -315,12 +572,25 @@ function ToolItem(props: { item: Of<"tool">; width: number }) {
 		const rightCells = Math.min(cellWidth(right), Math.floor(inner / 2));
 		const rightText = truncateEnd(right, rightCells, g.ellipsis);
 		const targetRoom = Math.max(0, inner - 2 - NAME_CELLS - rightCells - 2);
-		const target = truncateMiddle(t.target ?? "", targetRoom, g.ellipsis);
+		const target = truncateMiddle(
+			t.target ?? taskLabel(t) ?? "",
+			targetRoom,
+			g.ellipsis,
+		);
 		const pad = Math.max(
 			1,
 			inner - 2 - NAME_CELLS - cellWidth(target) - cellWidth(rightText),
 		);
 		return { t, name, target, rightText, pad };
+	};
+	// spec 0040: a running task shows its subagent's current step under the line.
+	const progress = (): string | undefined => {
+		const t = tool();
+		if (t?.subagent === undefined || t.state !== "running") return undefined;
+		const n = t.subagent.toolCalls;
+		const tail = ` ${g.info} ${n} tool ${n === 1 ? "call" : "calls"}`;
+		const room = Math.max(4, props.width - INDENT - 4 - cellWidth(tail) - 2);
+		return `${g.branch} ${truncateMiddle(sanitizeForScreen(t.subagent.step), room, g.ellipsis)}${tail}`;
 	};
 	// A diff shows only when `details` parses as `ToolDisplayDetails` with a `diff`; anything else is ignored.
 	const diff = () => {
@@ -363,6 +633,15 @@ function ToolItem(props: { item: Of<"tool">; width: number }) {
 							</Show>
 						</text>
 					</box>
+					<Show when={progress()}>
+						{(p: Accessor<string>) => (
+							<box paddingLeft={INDENT + 2}>
+								<text wrapMode="none">
+									<Words tone="textDim">{p()}</Words>
+								</text>
+							</box>
+						)}
+					</Show>
 					<Show when={diff()}>
 						{(d: Accessor<string>) => (
 							<DiffView diff={d()} width={props.width} />
@@ -417,6 +696,14 @@ function Item(props: {
 			</Match>
 			<Match when={as("output")}>
 				{(item: Accessor<Of<"output">>) => <OutputItem item={item()} />}
+			</Match>
+			<Match when={as("turn_summary")}>
+				{(item: Accessor<Of<"turn_summary">>) => (
+					<TurnSummaryItem item={item()} />
+				)}
+			</Match>
+			<Match when={as("plan")}>
+				{(item: Accessor<Of<"plan">>) => <PlanItem item={item()} />}
 			</Match>
 			<Match when={as("error")}>
 				{(item: Accessor<Of<"error">>) => (

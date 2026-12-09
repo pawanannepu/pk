@@ -42,13 +42,21 @@ describe("model pick list (AC-5)", () => {
 	const settings: Settings = {
 		models: { "ollama/qwen": { contextWindow: 32_000 } },
 	};
-	test("current first, then usable catalog models, then settings entries, no repeats", () => {
+	test("current first, then the live models, then settings entries, no repeats", () => {
 		const options = modelOptions(
 			OPUS,
 			settings,
-			(provider) => provider === "anthropic",
+			[
+				{ ref: OPUS },
+				{ ref: { provider: "anthropic", model: "claude-sonnet-5-5" } },
+			],
 			(ref) => modelInfo(ref, settings.models),
 		);
+		expect(options.map((o) => o.label)).toEqual([
+			"anthropic/claude-opus-5-5",
+			"anthropic/claude-sonnet-5-5",
+			"ollama/qwen",
+		]);
 		expect(options[0]?.label).toBe("anthropic/claude-opus-5-5");
 		expect(options.filter((o) => o.label === OPUS.model).length).toBe(0);
 		expect(
@@ -60,7 +68,7 @@ describe("model pick list (AC-5)", () => {
 		const none = modelOptions(
 			{ provider: "openai", model: "x" },
 			{},
-			() => false,
+			[],
 			(ref) => modelInfo(ref),
 		);
 		expect(none.map((o) => o.label)).toEqual(["openai/x"]);
@@ -151,6 +159,8 @@ describe("/model (AC-5, AC-6, AC-7)", () => {
 				return answers.shift() as T | undefined;
 			},
 			secret: async () => undefined,
+			ask: async () => undefined,
+			effort: async () => undefined,
 			running: () => options.running === true,
 			session,
 			info: {
@@ -173,6 +183,8 @@ describe("/model (AC-5, AC-6, AC-7)", () => {
 				},
 			},
 			usable: () => true,
+			providers: ["anthropic"],
+			directory: { list: async () => ({ models: [{ ref: OPUS }] }) },
 			infoFor: (ref) => modelInfo(ref, { "ollama/chat": { tools: false } }),
 		};
 		return { ctx, deps, notices, titles, switches, written };
@@ -193,7 +205,7 @@ describe("/model (AC-5, AC-6, AC-7)", () => {
 	test("the pick list chooses the main model", async () => {
 		const t = setup({ pickAnswers: [OPUS] });
 		await modelCommand(t.deps).run("", t.ctx);
-		expect(t.titles).toEqual(["Main model"]);
+		expect(t.titles).toEqual(["Main model · 1 available · type to filter"]);
 		expect(t.switches).toEqual([["main", OPUS]]);
 	});
 

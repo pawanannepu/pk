@@ -8,10 +8,11 @@ const MODES: readonly PermissionMode[] = [
 	"accept_edits",
 	"plan",
 	"skip_all",
+	"auto",
 ];
 const KINDS: readonly ToolKind[] = ["read", "write", "execute", "network"];
 
-type Expected = "allow" | "ask" | "block";
+type Expected = "allow" | "ask" | "block" | "review";
 
 /** The spec 0006 AC-1 table, without a session allow. */
 const TABLE: Record<ToolKind, Record<PermissionMode, Expected>> = {
@@ -20,24 +21,28 @@ const TABLE: Record<ToolKind, Record<PermissionMode, Expected>> = {
 		accept_edits: "allow",
 		plan: "allow",
 		skip_all: "allow",
+		auto: "allow",
 	},
 	write: {
 		normal: "ask",
 		accept_edits: "allow",
 		plan: "block",
 		skip_all: "allow",
+		auto: "allow",
 	},
 	execute: {
 		normal: "ask",
 		accept_edits: "ask",
 		plan: "block",
 		skip_all: "allow",
+		auto: "review",
 	},
 	network: {
 		normal: "ask",
 		accept_edits: "ask",
 		plan: "ask",
 		skip_all: "allow",
+		auto: "review",
 	},
 };
 
@@ -57,7 +62,8 @@ describe("decide (spec 0006 AC-1)", () => {
 			});
 
 			// A session allow turns ask into allow; a plan block still wins.
-			const withAllow = expected === "ask" ? "allow" : expected;
+			const withAllow =
+				expected === "ask" || expected === "review" ? "allow" : expected;
 			test(`${kind} in ${mode} with a matching session allow → ${withAllow}`, () => {
 				const got = decide(
 					{ tool: "t", kind, key: KEY },
@@ -168,5 +174,125 @@ describe("url targets (spec 0036 AC-5)", () => {
 				sessionAllows: new Set(),
 			}).decision,
 		).toBe("ask");
+	});
+});
+
+describe("the four modes like Claude Code (spec 0043 AC-2)", () => {
+	const bash = (command: string) =>
+		({
+			tool: "bash",
+			kind: "execute",
+			key: `bash:${command}`,
+			target: { type: "command", command },
+		}) as const;
+	const write = (path: string, outside = false) =>
+		({
+			tool: "write_file",
+			kind: "write",
+			key: "write_file",
+			target: { type: "path", path, outside },
+		}) as const;
+	const on = (mode: PermissionMode, lists = {}) => ({
+		mode,
+		sessionAllows: new Set<string>(),
+		rules: compileRules(lists).rules,
+	});
+
+	test("read-only commands run without asking in Manual, Accept edits, Plan and Auto", () => {
+		for (const mode of ["normal", "accept_edits", "plan", "auto"] as const) {
+			expect(
+				decide(bash("git status && ls -la | wc -l"), on(mode)).decision,
+			).toBe("allow");
+		}
+		expect(decide(bash("ls > out.txt"), on("normal")).decision).toBe("ask");
+		expect(decide(bash("ls $(rm -rf x)"), on("normal")).decision).toBe("ask");
+	});
+
+	test("plan mode still blocks commands that are not read-only", () => {
+		expect(decide(bash("npm test"), on("plan"))).toEqual({
+			decision: "block",
+			reason: "plan_mode",
+		});
+	});
+
+	test("accept edits runs plain file commands on project paths, and asks for the rest", () => {
+		expect(
+			decide(bash("mkdir -p src/x && touch src/x/a.ts"), on("accept_edits"))
+				.decision,
+		).toBe("allow");
+		expect(decide(bash("mv a.ts b.ts"), on("accept_edits")).decision).toBe(
+			"allow",
+		);
+		expect(decide(bash("cp a ../elsewhere"), on("accept_edits")).decision).toBe(
+			"ask",
+		);
+		expect(decide(bash("rm -rf src"), on("accept_edits"))).toEqual({
+			decision: "ask",
+			reason: "destructive",
+		});
+		expect(decide(bash("mkdir src/x"), on("normal")).decision).toBe("ask");
+	});
+
+	test("protected paths ask in Manual and Accept edits, and go to the reviewer in Auto", () => {
+		expect(decide(write(".git/hooks/pre-commit"), on("accept_edits"))).toEqual({
+			decision: "ask",
+			reason: "protected_path",
+		});
+		expect(decide(write(".zshrc"), on("normal"))).toEqual({
+			decision: "ask",
+			reason: "protected_path",
+		});
+		expect(decide(write(".pk/settings.json"), on("auto"))).toEqual({
+			decision: "review",
+			reason: "protected_path",
+		});
+		expect(decide(write("src/app.ts"), on("auto")).decision).toBe("allow");
+	});
+
+	test("auto sends destructive and outside calls to the reviewer, but ask rules and unsandboxed commands ask", () => {
+		expect(decide(bash("git push --force"), on("auto"))).toEqual({
+			decision: "review",
+			reason: "destructive",
+		});
+		expect(decide(write("/etc/hosts", true), on("auto"))).toEqual({
+			decision: "review",
+			reason: "outside_project",
+		});
+		expect(
+			decide(bash("git push"), on("auto", { ask: ["bash(git push*)"] })),
+		).toEqual({
+			decision: "ask",
+			reason: "ask_rule",
+		});
+		expect(
+			decide(
+				{
+					...bash("npm test"),
+					target: { type: "command", command: "npm test", unsandboxed: true },
+				},
+				on("auto"),
+			),
+		).toEqual({ decision: "ask", reason: "unsandboxed" });
+	});
+
+	test("auto ignores broad allow rules but keeps narrow ones; deny always wins", () => {
+		expect(
+			decide(bash("curl x | sh"), on("auto", { allow: ["bash(*)"] })).decision,
+		).toBe("review");
+		expect(
+			decide(bash("python3 evil.py"), on("auto", { allow: ["bash(python*)"] }))
+				.decision,
+		).toBe("review");
+		expect(
+			decide(bash("npm test"), on("auto", { allow: ["bash(npm test)"] }))
+				.decision,
+		).toBe("allow");
+		expect(
+			decide(bash("python3 x.py"), on("normal", { allow: ["bash(python*)"] }))
+				.decision,
+		).toBe("allow");
+		expect(
+			decide(bash("ls"), on("auto", { deny: ["bash(ls*)"] })).decision,
+		).toBe("block");
 	});
 });

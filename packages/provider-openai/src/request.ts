@@ -1,6 +1,7 @@
 import type {
 	AssistantMessage,
 	CallId,
+	EffortLevel,
 	ImageBlock,
 	ModelRequest,
 	UserMessage,
@@ -9,7 +10,10 @@ import type OpenAI from "openai";
 
 /** The chat request body `toChatRequest` builds. */
 export type ChatRequest =
-	OpenAI.Chat.Completions.ChatCompletionCreateParamsStreaming;
+	OpenAI.Chat.Completions.ChatCompletionCreateParamsStreaming & {
+		/** OpenRouter's own reasoning control (spec 0045); the SDK sends it as is. */
+		readonly reasoning?: { readonly effort: EffortLevel };
+	};
 type ChatMessage = OpenAI.Chat.Completions.ChatCompletionMessageParam;
 type UserPart = OpenAI.Chat.Completions.ChatCompletionContentPart;
 type ToolCall = OpenAI.Chat.Completions.ChatCompletionMessageFunctionToolCall;
@@ -175,6 +179,29 @@ function toMessage(draft: Draft): ChatMessage {
 	}
 }
 
+/** True when `baseURL` is OpenRouter, which takes `reasoning.effort`. */
+function isOpenRouterHost(baseURL: string): boolean {
+	try {
+		return new URL(baseURL).hostname === "openrouter.ai";
+	} catch {
+		return false;
+	}
+}
+
+/**
+ * The effort field for a request (spec 0045 vendor mapping): `reasoning.effort` on OpenRouter,
+ * `reasoning_effort` anywhere else, nothing without effort. Pure.
+ */
+export function effortField(
+	effort: EffortLevel | undefined,
+	baseURL: string,
+): Pick<ChatRequest, "reasoning" | "reasoning_effort"> {
+	if (effort === undefined) return {};
+	return isOpenRouterHost(baseURL)
+		? { reasoning: { effort } }
+		: { reasoning_effort: effort };
+}
+
 /** True when `baseURL` is OpenAI's own API, which wants `max_completion_tokens`. */
 function isOpenAIHost(baseURL: string): boolean {
 	try {
@@ -187,7 +214,8 @@ function isOpenAIHost(baseURL: string): boolean {
 /**
  * Builds the chat request for a conversation that already passes `checkConversation` (spec 0004 AC-3).
  * Pure. Splits tool results into `tool` messages, skips empty messages, then merges same role runs.
- * Sends only `model`, `messages`, `tools`, `stream`, `stream_options` and a max tokens field.
+ * Sends only `model`, `messages`, `tools`, `stream`, `stream_options`, a max tokens field and,
+ * when asked, an effort field.
  */
 export function toChatRequest(
 	request: ModelRequest,
@@ -226,5 +254,6 @@ export function toChatRequest(
 		stream: true,
 		stream_options: { include_usage: true },
 		...maxTokens,
+		...effortField(request.effort, options.baseURL),
 	};
 }

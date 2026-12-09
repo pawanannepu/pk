@@ -413,3 +413,47 @@ describe("cache breakpoints (AC-3)", () => {
 		expect(body.messages[1]?.content).toEqual([{ type: "text", text: "yo" }]);
 	});
 });
+
+describe("effort (spec 0045 AC-15)", () => {
+	test("no effort sends no effort or thinking fields", () => {
+		const body = toMessagesRequest(request([user(1, "hi")]));
+		expect(body).not.toHaveProperty("output_config");
+		expect(body).not.toHaveProperty("thinking");
+	});
+	test("an effort model gets output_config.effort and adaptive thinking", () => {
+		const body = toMessagesRequest(
+			request([user(1, "hi")], { effort: "high" }),
+		);
+		expect(body.output_config).toEqual({ effort: "high" });
+		expect(body.thinking).toEqual({ type: "adaptive" });
+	});
+	test("a model outside the catalog uses the effort shape", () => {
+		const body = toMessagesRequest(
+			request([user(1, "hi")], {
+				model: { provider: "anthropic", model: "claude-new" },
+				effort: "max",
+			}),
+		);
+		expect(body.output_config).toEqual({ effort: "max" });
+	});
+	test("a budget model gets a share of max_tokens", () => {
+		const haiku = { provider: "anthropic", model: "claude-haiku-4-5" };
+		const body = toMessagesRequest(
+			request([user(1, "hi")], {
+				model: haiku,
+				effort: "low",
+				maxOutputTokens: 64_000,
+			}),
+		);
+		expect(body.thinking).toEqual({ type: "enabled", budget_tokens: 12_800 });
+		expect(body).not.toHaveProperty("output_config");
+		const small = toMessagesRequest(
+			request([user(1, "hi")], {
+				model: haiku,
+				effort: "low",
+				maxOutputTokens: 1_500,
+			}),
+		);
+		expect(small).not.toHaveProperty("thinking");
+	});
+});

@@ -1,3 +1,4 @@
+import type { EffortBarInput, EffortBarResult } from "../effort-bar.ts";
 import type { TuiInfo, TuiSession } from "../session.ts";
 
 /** One choice in a pick list. */
@@ -28,6 +29,13 @@ export interface CommandContext {
 	 * text on Enter or `undefined` on Esc. The text never reaches the transcript or history (spec 0017 AC-5).
 	 */
 	secret(title: string): Promise<string | undefined>;
+	/** Like `secret`, but the text is shown as typed (spec 0042): for a model name or other plain text. */
+	ask(title: string): Promise<string | undefined>;
+	/**
+	 * Shows the effort bar in place of the input (spec 0045 AC-9 to AC-11); resolves with the level
+	 * and whether to save it, or `undefined` on Esc (and always for a model with no levels).
+	 */
+	effort(input: EffortBarInput): Promise<EffortBarResult | undefined>;
 	/** True while a turn is running. */
 	running(): boolean;
 	readonly session: TuiSession;

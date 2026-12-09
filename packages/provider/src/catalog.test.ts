@@ -48,7 +48,7 @@ describe("provider presets (spec 0018 AC-1)", () => {
 
 describe("model catalog (AC-2)", () => {
 	test("Claude facts, cache write at 1.25 times input", () => {
-		expect(CATALOG_DATE).toBe("2026-11-03");
+		expect(CATALOG_DATE).toBe("2026-12-09");
 		const opus = MODEL_CATALOG.anthropic?.["claude-opus-5-5"];
 		expect(opus?.contextWindow).toBe(1_000_000);
 		expect(opus?.maxOutput).toBe(128_000);

@@ -1,4 +1,5 @@
 import type Anthropic from "@anthropic-ai/sdk";
+import { catalogEntry, effortBudget } from "@pk/provider";
 import type {
 	AssistantMessage,
 	ImageBlock,
@@ -192,6 +193,28 @@ function cacheLastUser(turns: readonly Turn[]): Anthropic.MessageParam[] {
 }
 
 /**
+ * The effort fields for a request (spec 0045 vendor mapping). A catalog `budget` model gets a
+ * thinking token budget; any other model gets `output_config.effort` with adaptive thinking. No
+ * effort, or a budget model whose output limit is too small, gives nothing. Pure.
+ */
+export function effortFields(
+	request: ModelRequest,
+): Pick<MessagesRequest, "output_config" | "thinking"> {
+	const effort = request.effort;
+	if (effort === undefined) return {};
+	if (catalogEntry(request.model)?.effort?.mode === "budget") {
+		const budget = effortBudget(
+			effort,
+			request.maxOutputTokens ?? DEFAULT_MAX_TOKENS,
+		);
+		return budget === undefined
+			? {}
+			: { thinking: { type: "enabled", budget_tokens: budget } };
+	}
+	return { output_config: { effort }, thinking: { type: "adaptive" } };
+}
+
+/**
  * Builds the Messages API request for a conversation that already passes `checkConversation`
  * (spec 0019 AC-2, AC-3). Pure. The system prompt is a top level text block; empty messages are
  * skipped and same role runs merged; reasoning goes back only as this model's own signed thinking.
@@ -229,6 +252,7 @@ export function toMessagesRequest(request: ModelRequest): MessagesRequest {
 					),
 				}
 			: {}),
+		...effortFields(request),
 		stream: true,
 	};
 }

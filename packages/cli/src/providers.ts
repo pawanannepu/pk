@@ -168,7 +168,7 @@ export function createProviderRegistry(
 		if (fake !== undefined) return { provider: "fake", model: "fake" };
 		throw new ProviderError({
 			code: "provider.no_model",
-			message: `No model set. Add "model": { "main": "openai/<model>" } to ${deps.userSettingsPath}.`,
+			message: `No model set. Run pk to set one up, or add "model": { "main": "openai/<model>" } to ${deps.userSettingsPath}.`,
 			providerId: "pk",
 		});
 	};

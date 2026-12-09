@@ -1,4 +1,12 @@
-import type { ProviderId, Settings, StoredTokens } from "@pk/schema";
+import {
+	formatModelRef,
+	isNoModel,
+	type ModelRef,
+	NO_MODEL,
+	type ProviderId,
+	type Settings,
+	type StoredTokens,
+} from "@pk/schema";
 import type { SlashCommand } from "@pk/tui";
 import {
 	type KeyCache,
@@ -147,9 +155,21 @@ export function loginCommands(input: {
 	readonly settings: Settings;
 	readonly store: KeyStore;
 	readonly cache: KeyCache;
+	/** Reads an environment variable, to tell whether a provider still has a key after `/logout`. */
+	readonly getEnv?: (name: string) => string | undefined;
+	/** Providers that sign in with a subscription (spec 0029), so `/logout` can sign them out. */
+	readonly subscriptions?: readonly ProviderId[];
+	/** The saved main model whose key was missing at start; `/login` for its provider brings it back. */
+	readonly waiting?: ModelRef;
 }): readonly SlashCommand[] {
 	const { store, cache } = input;
+	// The main model left for want of a key, until `/login` for its provider brings it back.
+	let waiting = input.waiting;
 	const providers = loginProviders(input.settings);
+	const getEnv = input.getEnv ?? (() => undefined);
+	const signedIn = (id: ProviderId): boolean =>
+		store.get(id).kind === "found" ||
+		store.get(tokenAccount(id)).kind === "found";
 	return [
 		{
 			name: "login",
@@ -176,6 +196,19 @@ export function loginCommands(input: {
 					store.set(chosen, key);
 					cache.saved(chosen, key);
 					ctx.notice("info", `Saved the ${chosen} key in the ${status.name}.`);
+					const main = ctx.session.models?.main ?? ctx.info.model;
+					if (
+						waiting !== undefined &&
+						waiting.provider === chosen &&
+						isNoModel(main) &&
+						ctx.session.setModel?.("main", waiting) === true
+					) {
+						ctx.notice(
+							"info",
+							`Main model is ${formatModelRef(waiting)} again.`,
+						);
+						waiting = undefined;
+					}
 				} catch (error) {
 					ctx.notice(
 						"warning",
@@ -197,11 +230,14 @@ export function loginCommands(input: {
 					ctx.notice("warning", unavailableText(status));
 					return;
 				}
-				const withKeys = providers.filter(
-					(id) => store.get(id).kind === "found",
-				);
+				// A provider counts when it has a saved key or subscription sign in tokens.
+				const withKeys = [
+					...new Set([...providers, ...(input.subscriptions ?? [])]),
+				]
+					.filter(signedIn)
+					.sort();
 				if (withKeys.length === 0) {
-					ctx.notice("info", "No saved keys.");
+					ctx.notice("info", "No saved keys or sign ins.");
 					return;
 				}
 				const chosen =
@@ -212,10 +248,40 @@ export function loginCommands(input: {
 								withKeys.map((id) => ({ label: id, value: id })),
 							);
 				if (chosen === undefined) return;
-				store.remove(chosen);
+				// Everything pk saved for the provider goes: the key and any sign in tokens.
+				const removedKey = store.remove(chosen);
+				const removedTokens = store.remove(tokenAccount(chosen));
 				cache.removed(chosen);
-				ctx.notice("info", `Removed the ${chosen} key.`);
+				ctx.notice(
+					"info",
+					`Removed the ${chosen} ${removedTokens && !removedKey ? "sign in" : "key"}.`,
+				);
+				// The main model cannot run without a key: leave it, unless the environment still has one.
+				const main = ctx.session.models?.main ?? ctx.info.model;
+				if (
+					main.provider === chosen &&
+					!envKeySet(input.settings, chosen, getEnv) &&
+					ctx.session.setModel?.("main", NO_MODEL) === true
+				) {
+					waiting = main;
+					ctx.notice(
+						"info",
+						`${formatModelRef(main)} has no key now, so no model is set. Run /setup or /login ${chosen} to continue.`,
+					);
+				}
 			},
 		},
 	];
+}
+
+/** True when `id` reads its key from an environment variable that is set, so it keeps a key. Pure. */
+export function envKeySet(
+	settings: Settings,
+	id: ProviderId,
+	getEnv: (name: string) => string | undefined,
+): boolean {
+	const source = (settings.providers?.[id] ?? BUILTIN_PROVIDERS[id])?.apiKey;
+	if (source === undefined || !("env" in source)) return false;
+	const value = getEnv(source.env);
+	return value !== undefined && value !== "";
 }

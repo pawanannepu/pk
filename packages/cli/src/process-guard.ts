@@ -10,10 +10,10 @@ export interface ScreenControl {
 
 /**
  * Written only when OpenTUI's own restore failed or hung: reset attributes, turn every mouse,
- * paste and focus mode off, leave the alternate screen, show the cursor.
+ * paste and focus mode off, leave the alternate screen, turn autowrap back on, show the cursor.
  */
 export const FALLBACK_RESTORE =
-	"\x1b[0m\x1b[?1000l\x1b[?1002l\x1b[?1003l\x1b[?1006l\x1b[?2004l\x1b[?1004l\x1b[?1049l\x1b[?25h";
+	"\x1b[0m\x1b[?1000l\x1b[?1002l\x1b[?1003l\x1b[?1006l\x1b[?2004l\x1b[?1004l\x1b[?1049l\x1b[?7h\x1b[?25h";
 
 const RESTORE_TIMEOUT_MS = 2000;
 

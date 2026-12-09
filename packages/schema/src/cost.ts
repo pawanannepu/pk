@@ -49,3 +49,19 @@ export function costBreakdown(calls: readonly CostCall[]): CostBreakdown {
 		total: rowOf("total", calls),
 	};
 }
+
+const oneDecimal = (value: number): string =>
+	(Math.round(value * 10) / 10).toFixed(1);
+
+/** Tokens in 1000 steps: `812`, `12.4k`, `1.2M`. Pure. */
+export function formatTokens(count: number): string {
+	if (count < 1_000) return String(count);
+	if (count < 999_950) return `${oneDecimal(count / 1_000)}k`;
+	return `${oneDecimal(count / 1_000_000)}M`;
+}
+
+/** Micro dollars as dollars: 2 decimals from $0.01 (10,000 microUsd), else 4 decimals. Pure. */
+export function formatMicroUsd(microUsd: number): string {
+	const usd = microUsd / 1_000_000;
+	return `$${usd.toFixed(microUsd >= 10_000 ? 2 : 4)}`;
+}

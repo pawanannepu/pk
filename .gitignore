@@ -9,3 +9,6 @@ dist/
 
 # pk-bench reports
 bench/results/
+
+# Local scratch folder for manual testing
+pk-playground

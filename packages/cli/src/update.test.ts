@@ -15,6 +15,7 @@ import {
 	type UpdateFetch,
 	updateCheckEnabled,
 	updateNoticeText,
+	upgradeCommand,
 } from "./update.ts";
 
 const REPO = "acme/pk";
@@ -179,6 +180,32 @@ describe("pk update (AC-2 to AC-4)", () => {
 		expect(readFileSync(execPath, "utf8")).toBe(NEW);
 		expect(out.at(-1)).toBe("Updated pk 0.1.0 -> 0.2.0.");
 		expect(existsSync(`${execPath}.update-${process.pid}`)).toBe(false);
+	});
+
+	test("a Homebrew install is left to brew upgrade, and nothing is downloaded", async () => {
+		const out: string[] = [];
+		const s = releaseFetch({
+			"pk-darwin-arm64": NEW,
+			SHA256SUMS: `${sha(NEW)}  pk-darwin-arm64\n`,
+		});
+		const brewed = "/opt/homebrew/Cellar/pk/0.1.0/bin/pk";
+		await expect(runUpdate(deps(brewed, s.fetch, out), false)).rejects.toThrow(
+			"pk was installed with Homebrew. Run brew upgrade pk",
+		);
+		await runUpdate(deps(brewed, s.fetch, out), true);
+		expect(out.at(-1)).toBe(
+			"pk 0.2.0 is available (you have 0.1.0). Run brew upgrade pk to install it.",
+		);
+	});
+
+	test("the upgrade command follows how pk was installed", () => {
+		expect(upgradeCommand("/opt/homebrew/Cellar/pk/1.0.0/bin/pk")).toBe(
+			"brew upgrade pk",
+		);
+		expect(upgradeCommand("/Users/me/.local/bin/pk")).toBe("pk update");
+		expect(updateNoticeText("0.2.0", "0.1.0", "brew upgrade pk")).toBe(
+			"pk 0.2.0 is available (you have 0.1.0). Run brew upgrade pk to install it.",
+		);
 	});
 
 	test("a checksum mismatch changes nothing", async () => {

@@ -3,6 +3,9 @@ import type { Message, MessageId, UserMessage } from "@pk/schema";
 /** Before a model call, compact once the previous call's input reached this share of the window. */
 export const AUTO_COMPACT_RATIO = 0.85;
 
+/** The most recent turns a compaction keeps verbatim, when they fit in half the conversation. */
+export const COMPACT_KEEP_TURNS = 2;
+
 /** The first line of every summary message. */
 export const SUMMARY_HEADING = "[Summary of the earlier conversation]";
 
@@ -44,6 +47,16 @@ export function planCompaction(
 	conversation: readonly Message[],
 ): CompactionPlan | undefined {
 	if (conversation.length < 2) return undefined;
+	// Keep the latest turns verbatim (up to COMPACT_KEEP_TURNS) while they stay under half the text.
+	const prompts = conversation.flatMap((m, i) => (isPrompt(m) ? [i] : []));
+	for (let keep = COMPACT_KEEP_TURNS; keep > 1; keep--) {
+		const from = prompts[prompts.length - keep];
+		if (from === undefined || from === 0) continue;
+		const tail = conversation.slice(from);
+		if (charsOf(tail) * 2 <= charsOf(conversation)) {
+			return { replaced: conversation.slice(0, from), tail };
+		}
+	}
 	const start = conversation.findLastIndex(isPrompt);
 	const tail = start < 0 ? [] : conversation.slice(start);
 	const replaced = start < 0 ? conversation : conversation.slice(0, start);
@@ -89,4 +102,15 @@ export function summaryMessage(
 		at,
 		content: [{ type: "text", text: `${SUMMARY_HEADING}\n\n${text.trim()}` }],
 	};
+}
+
+/** True for a summary message `summaryMessage` made. Pure. */
+export function isSummary(message: Message): boolean {
+	const first = message.content[0];
+	return (
+		message.role === "user" &&
+		first !== undefined &&
+		first.type === "text" &&
+		first.text.startsWith(SUMMARY_HEADING)
+	);
 }

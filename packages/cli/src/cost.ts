@@ -7,10 +7,12 @@ import {
 	type CostRow,
 	type CostTotals,
 	costBreakdown,
+	formatMicroUsd,
+	formatTokens,
 	MAIN_AGENT_ID,
 	type SessionId,
 } from "@pk/schema";
-import { formatMicroUsd, formatTokens, type SlashCommand } from "@pk/tui";
+import type { SlashCommand } from "@pk/tui";
 
 /** A cost total as text (spec 0021 AC-5): dollars, `unknown`, or `<dollars> + <n> unpriced`. Pure. */
 export function costText(cost: CostTotals, calls: number): string {

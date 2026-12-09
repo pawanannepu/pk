@@ -12,8 +12,8 @@ const INPUT_KEYS: KeyBinding[] = [
 	{ name: "linefeed", action: "newline" },
 ];
 
-/** Input rows: grows with content from 1 to 8, then scrolls. */
-const MAX_INPUT_ROWS = 8;
+/** Input rows: grows with content from 1 to 12 (inside 40% of the center), then scrolls. */
+const MAX_INPUT_ROWS = 12;
 
 /**
  * The input (AC-15): a bracketed panel with a `›` caret and a dim placeholder. It stays mounted for

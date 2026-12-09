@@ -14,8 +14,15 @@ describe("contrast against canvas (spec 0003 AC-2)", () => {
 	test("text is at least 7:1", () => {
 		expect(contrastRatio(PALETTE.text.hex, canvas)).toBeGreaterThanOrEqual(7);
 	});
-	test("textDim, amber, green and red are at least 4.5:1", () => {
-		for (const token of ["textDim", "amber", "green", "red"] as const) {
+	test("textDim, amber, green, red and the accents are at least 4.5:1", () => {
+		for (const token of [
+			"textDim",
+			"amber",
+			"green",
+			"red",
+			"accent",
+			"accentAlt",
+		] as const) {
 			expect(contrastRatio(PALETTE[token].hex, canvas)).toBeGreaterThanOrEqual(
 				4.5,
 			);

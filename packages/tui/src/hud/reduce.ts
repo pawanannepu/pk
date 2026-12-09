@@ -26,6 +26,18 @@ const UTF8 = new TextEncoder();
 
 const timeOf = (at: string): number => Date.parse(at);
 
+/** Counts streamed reply characters toward the busy line's token estimate. */
+function withStreamed(state: HudState, text: string): HudState {
+	if (state.turn.status !== "running") return state;
+	return {
+		...state,
+		turn: {
+			...state.turn,
+			streamedChars: (state.turn.streamedChars ?? 0) + text.length,
+		},
+	};
+}
+
 /** Appends an item and closes the open segment (AC-11: a segment ends when any other item is added). */
 function addItem(state: HudState, item: TranscriptItem): HudState {
 	return {
@@ -200,8 +212,13 @@ function onToolResult(
 		preview: preview.lines,
 		previewMore: preview.more,
 	};
+	// A finished task leaves none of its subagent's asks behind (spec 0040).
+	const asks = dropPermission(ensured, result.callId);
+	const kept = asks.permissions.filter((p) => p.via?.callId !== result.callId);
 	return {
-		...dropPermission(ensured, result.callId),
+		...(kept.length === asks.permissions.length
+			? asks
+			: { ...asks, permissions: kept }),
 		tools: { ...ensured.tools, [result.callId]: next },
 		files: display ? touchFiles(ensured.files, display) : ensured.files,
 		errors:
@@ -241,6 +258,7 @@ function onMessage(
 		return addItem(keyed, {
 			kind: "user",
 			key,
+			at: timeOf(event.at),
 			text:
 				images === 0
 					? text
@@ -294,8 +312,20 @@ function onTurnEnd(state: HudState, event: AgentEventOf<"turn_end">): HudState {
 		openSegment: undefined,
 	};
 	switch (event.reason) {
-		case "done":
-			return ended;
+		case "done": {
+			const startedAt = state.turn.startedAt;
+			if (state.turn.status !== "running" || startedAt === undefined)
+				return ended;
+			const [keyed, key] = withKey(ended, "summary");
+			const microUsd = state.cost.lastTurnMicroUsd;
+			return addItem(keyed, {
+				kind: "turn_summary",
+				key,
+				durationMs: Math.max(0, timeOf(event.at) - startedAt),
+				toolCalls: state.turn.toolCalls ?? 0,
+				...(microUsd > 0 ? { microUsd } : {}),
+			});
+		}
 		case "interrupted":
 			return addNotice(ended, "info", "interrupted");
 		case "turn_limit":
@@ -324,23 +354,34 @@ function onTurnEnd(state: HudState, event: AgentEventOf<"turn_end">): HudState {
  * items are reused, so a streaming item keeps its slot.
  */
 export function reduceHud(state: HudState, action: HudAction): HudState {
+	// A subagent's events stay off the screen, except its cost, its progress and the asks it sends
+	// you (spec 0037 AC-4, spec 0040).
 	if (
 		"agentId" in action &&
 		action.agentId !== MAIN_AGENT_ID &&
-		action.type !== "usage"
+		action.type !== "usage" &&
+		action.type !== "subagent_step" &&
+		action.type !== "permission_request"
 	)
 		return state;
 	switch (action.type) {
 		case "turn_start":
 			return {
 				...state,
-				turn: { status: "running", turnId: action.turnId },
+				turn: {
+					status: "running",
+					turnId: action.turnId,
+					startedAt: timeOf(action.at),
+					outputTokens: 0,
+					streamedChars: 0,
+					toolCalls: 0,
+				},
 				errors: 0,
 				cost: { ...state.cost, lastTurnMicroUsd: 0 },
 			};
 		case "text_delta":
 			return addDelta(
-				state,
+				withStreamed(state, action.text),
 				"text",
 				action.messageId,
 				action.text,
@@ -348,7 +389,7 @@ export function reduceHud(state: HudState, action: HudAction): HudState {
 			);
 		case "reasoning_delta":
 			return addDelta(
-				state,
+				withStreamed(state, action.text),
 				"reasoning",
 				action.messageId,
 				action.text,
@@ -356,31 +397,78 @@ export function reduceHud(state: HudState, action: HudAction): HudState {
 			);
 		case "tool_call_start": {
 			if (state.tools[action.callId]) return state;
+			const counted =
+				state.turn.status === "running"
+					? {
+							...state,
+							turn: {
+								...state.turn,
+								toolCalls: (state.turn.toolCalls ?? 0) + 1,
+							},
+						}
+					: state;
 			const tool: ToolView = {
 				callId: action.callId,
 				name: action.name,
 				state: "pending",
 			};
 			return addItem(
-				{ ...state, tools: { ...state.tools, [action.callId]: tool } },
+				{ ...counted, tools: { ...counted.tools, [action.callId]: tool } },
 				{ kind: "tool", key: `tool:${action.callId}`, callId: action.callId },
 			);
 		}
 		case "message":
 			return onMessage(state, action);
 		case "permission_request": {
+			// A subagent's ask carries `via`; one without it from a subagent has no place on screen.
+			if (action.agentId !== MAIN_AGENT_ID && action.via === undefined)
+				return state;
 			const withCall = withInput(state, action.call.id, action.call.input);
+			// spec 0043: a plan approval puts the plan in the transcript, where it can be read in full.
+			const plan = action.call.input.plan;
+			const withPlan =
+				action.reason === "plan_approval" && typeof plan === "string"
+					? addItem(withCall, {
+							kind: "plan",
+							key: `plan-${action.requestId}`,
+							text: plan,
+						})
+					: withCall;
 			return {
-				...withCall,
+				...withPlan,
 				permissions: [
-					...withCall.permissions,
+					...withPlan.permissions,
 					{
 						requestId: action.requestId,
 						call: action.call,
 						kind: action.kind,
 						...(action.reason === undefined ? {} : { reason: action.reason }),
+						...(action.via === undefined ? {} : { via: action.via }),
 					},
 				],
+			};
+		}
+		case "subagent_step": {
+			const task = state.tools[action.via.callId];
+			// The subagent's call is running, so an ask for it was settled (by you, a mode or an allow).
+			const settled = dropPermission(state, action.call.id);
+			if (task === undefined) return settled;
+			const target = toolTarget(action.call.input);
+			return {
+				...settled,
+				tools: {
+					...settled.tools,
+					[action.via.callId]: {
+						...task,
+						subagent: {
+							step:
+								target === undefined
+									? action.call.name
+									: `${action.call.name} ${target}`,
+							toolCalls: action.toolCalls,
+						},
+					},
+				},
 			};
 		}
 		case "tool_run_start": {
@@ -406,6 +494,15 @@ export function reduceHud(state: HudState, action: HudAction): HudState {
 			const { knownMicroUsd, unknownCalls } = sumCosts([action.cost]);
 			return {
 				...state,
+				turn:
+					state.turn.status === "running"
+						? {
+								...state.turn,
+								outputTokens:
+									(state.turn.outputTokens ?? 0) + usage.outputTokens,
+								streamedChars: 0,
+							}
+						: state.turn,
 				usage: {
 					totalTokens: state.usage.totalTokens + context + usage.outputTokens,
 					// spec 0037: a subagent's calls count toward cost, not the main context gauge.
@@ -414,6 +511,11 @@ export function reduceHud(state: HudState, action: HudAction): HudState {
 							? context
 							: state.usage.lastContextTokens,
 					calls: state.usage.calls + 1,
+					inputTokens: state.usage.inputTokens + usage.inputTokens,
+					outputTokens: state.usage.outputTokens + usage.outputTokens,
+					cacheReadTokens: state.usage.cacheReadTokens + usage.cacheReadTokens,
+					cacheWriteTokens:
+						state.usage.cacheWriteTokens + usage.cacheWriteTokens,
 					recentOutput: [...state.usage.recentOutput, usage.outputTokens].slice(
 						-SPARK_CALLS,
 					),
@@ -438,6 +540,12 @@ export function reduceHud(state: HudState, action: HudAction): HudState {
 					? {}
 					: { contextWindow: action.contextWindow }),
 			};
+		}
+		case "effort_change": {
+			const { effort: _old, ...rest } = state;
+			return action.effort === undefined
+				? rest
+				: { ...rest, effort: action.effort };
 		}
 		case "mode_change": {
 			if (action.mode === state.mode) return state;
@@ -478,27 +586,24 @@ export function reduceHud(state: HudState, action: HudAction): HudState {
 			};
 		}
 		case "cleared":
-			return addNotice(
-				{
-					...state,
-					transcript: [],
-					openSegment: undefined,
-					segmentCounts: {},
-					streamedText: {},
-					tools: {},
-					permissions: [],
-					files: [],
-					todos: [],
-					usage: { ...state.usage, lastContextTokens: 0 },
-					errors: 0,
-				},
-				"info",
-				"conversation cleared",
-			);
+			// A fresh chat: the transcript empties and the black hole home screen comes back.
+			return {
+				...state,
+				transcript: [],
+				openSegment: undefined,
+				segmentCounts: {},
+				streamedText: {},
+				tools: {},
+				permissions: [],
+				files: [],
+				todos: [],
+				usage: { ...state.usage, lastContextTokens: 0 },
+				errors: 0,
+				hasMessage: false,
+				submitting: false,
+			};
 		case "ui_tool_output_toggle":
 			return { ...state, toolOutput: !state.toolOutput };
-		case "ui_hero_timeout":
-			return { ...state, heroStopped: true };
 		case "ui_stream_end":
 			return addNotice(state, "info", "session ended");
 		case "ui_stream_failed":

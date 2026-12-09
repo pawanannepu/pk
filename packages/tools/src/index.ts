@@ -65,6 +65,19 @@ export {
 	createMemoryFileSystem,
 	type MemoryFileSystem,
 } from "./memory-fs.ts";
+/** `memory`: long term memory across sessions, through the `MemoryStore` port. */
+export {
+	MEMORY_MAX_CHARS,
+	MEMORY_NAME,
+	type MemoryHeader,
+	MemoryInput,
+	type MemoryNote,
+	type MemoryScope,
+	type MemoryStore,
+	memoryTool,
+	noteText,
+	parseNote,
+} from "./memory-tool.ts";
 /** The project root check every file tool uses. */
 export {
 	resolveInProject,

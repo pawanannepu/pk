@@ -50,7 +50,8 @@ export interface SettingsWarning {
 		| "unknown_key"
 		| "user_only_key"
 		| "deprecated_key"
-		| "project_skipped";
+		| "project_skipped"
+		| "bad_model";
 	readonly message: string;
 }
 
@@ -227,7 +228,16 @@ export async function loadSettings(
 				code: "user_only_key" as const,
 			})),
 		);
-		const result = parseSettingsLayer(filtered.raw);
+		const healed = dropBadModels(filtered.raw);
+		warnings.push(
+			...healed.dropped.map((issue) => ({
+				file: layer.file,
+				path: issue.path,
+				code: "bad_model" as const,
+				message: `ignored ${issue.path}: ${issue.message}; pick a model with /model`,
+			})),
+		);
+		const result = healed.result;
 		if (!result.success) {
 			throw new SettingsError("settings.invalid", layer.file, result.issues, {
 				...(layer.trusted ? {} : { hint: PROJECT_HINT }),
@@ -249,6 +259,41 @@ export async function loadSettings(
 		warnings,
 		...(projectHooks === undefined ? {} : { projectHooks }),
 	};
+}
+
+/**
+ * A model name pk cannot use (like the `openrouter//model` older builds saved) must not stop pk from
+ * starting: when every issue in a layer sits under `model.`, those keys are dropped, reported, and the
+ * layer parsed again, so the default model is used. Any other issue still fails as before. Pure.
+ */
+function dropBadModels(raw: unknown): {
+	readonly result: ReturnType<typeof parseSettingsLayer>;
+	readonly dropped: readonly SettingsIssue[];
+} {
+	const first = parseSettingsLayer(raw);
+	if (first.success) return { result: first, dropped: [] };
+	const modelIssues = first.issues.filter((issue) =>
+		issue.path.startsWith("model."),
+	);
+	if (modelIssues.length === 0 || modelIssues.length !== first.issues.length)
+		return { result: first, dropped: [] };
+	const cleaned = modelIssues.reduce<unknown>(
+		(acc, issue) => withoutPath(acc, issue.path.split(".").slice(0, 2)),
+		raw,
+	);
+	return { result: parseSettingsLayer(cleaned), dropped: modelIssues };
+}
+
+function withoutPath(raw: unknown, path: readonly string[]): unknown {
+	const [key, ...rest] = path;
+	if (key === undefined || typeof raw !== "object" || raw === null) return raw;
+	if (Array.isArray(raw) || !(key in raw)) return raw;
+	const record: Record<string, unknown> = { ...raw };
+	if (rest.length > 0)
+		return { ...record, [key]: withoutPath(record[key], rest) };
+	return Object.fromEntries(
+		Object.entries(record).filter(([name]) => name !== key),
+	);
 }
 
 async function readOrUnreadable(
@@ -310,6 +355,8 @@ const CONCAT_PATHS = new Set([
 const LEAF_PATTERNS: readonly RegExp[] = [
 	/^model\.[^.]+$/,
 	/^providers\.[^.]+\.apiKey$/,
+	// spec 0045: a model's effort support is one declaration; its levels and default go together.
+	/^models\..+\.effort$/,
 ];
 
 function isPlainObject(

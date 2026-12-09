@@ -1,27 +1,54 @@
-import { RGBA } from "@opentui/core";
-import { For, Index, Show } from "solid-js";
-import { type GlobeLayer, globeFrame } from "../globe.ts";
+import { createMemo, For, Index, Show } from "solid-js";
 import { ASCII_GLYPHS } from "../glyphs.ts";
+import {
+	ICON_COLS,
+	ICON_ROWS,
+	type IconCell,
+	type IconLayer,
+	iconCells,
+	iconFrame,
+} from "../icon.ts";
+import { PK_BADGE, PK_BADGE_COLS } from "../logo.ts";
+import type { ColorMode } from "../theme.ts";
 import { useHud } from "./context.tsx";
 import { Words } from "./primitives.tsx";
 
-/** The globe's size in cells: 28 columns by 14 rows (56 by 56 Braille dots). */
-export const GLOBE_COLS = 28;
-export const GLOBE_ROWS = 14;
-/** Below this transcript region the hero falls back to the ASCIIFont wordmark. */
-export const HERO_MIN_ROWS = 24;
-export const HERO_MIN_COLS = 40;
+/** Below this transcript region the hero drops the icon and shows only the badge. */
+export const HERO_MIN_ROWS = 17;
+export const HERO_MIN_COLS = 48;
 
 /**
- * The ASCII mode wordmark (AC-5): every ASCIIFont draws with block or box glyphs, so ASCII mode uses
- * this printable ASCII `PK` instead.
+ * The ASCII mode wordmark (AC-5, spec 0044): the badge draws with box drawing glyphs, so ASCII mode
+ * uses this printable ASCII lowercase `pk` instead.
  */
 export const ASCII_WORDMARK = [
-	" ___ _  __",
-	"| _ \\ |/ /",
-	"|  _/ ' < ",
-	"|_| |_|\\_\\",
+	"       _    ",
+	" _ __ | | __",
+	"| '_ \\| |/ /",
+	"| |_) |   < ",
+	"| .__/|_|\\_\\",
+	"|_|         ",
 ] as const;
+
+/** The badge: a bold `pk` in a small rounded ring, in the muted red gray `brand`. */
+function Badge() {
+	const hud = useHud();
+	return (
+		<box flexDirection="column" width={PK_BADGE_COLS}>
+			<text selectable={false} height={1} wrapMode="none">
+				<Words tone="brand">{PK_BADGE.top}</Words>
+			</text>
+			<text selectable={false} height={1} wrapMode="none">
+				<Words tone="brand">{`${PK_BADGE.side} `}</Words>
+				<span style={{ ...hud.theme().brand, bold: true }}>pk</span>
+				<Words tone="brand">{` ${PK_BADGE.side}`}</Words>
+			</text>
+			<text selectable={false} height={1} wrapMode="none">
+				<Words tone="brand">{PK_BADGE.bottom}</Words>
+			</text>
+		</box>
+	);
+}
 
 const TIPS = [
 	"type a prompt and press enter",
@@ -29,16 +56,36 @@ const TIPS = [
 	"hold shift (option on macOS) to select text natively",
 ] as const;
 
-function layerTone(
-	layer: GlobeLayer,
-): "bracket" | "textDim" | "line" | undefined {
+/** The palette token that paints each pixel of the icon. */
+type IconTone =
+	| "iconKnob"
+	| "iconLight"
+	| "iconBody"
+	| "iconShade"
+	| "iconBase"
+	| "iconTip"
+	| "iconScreen"
+	| "iconPrompt";
+
+/** Each pixel's color. `undefined` is the empty canvas. */
+function layerTone(layer: IconLayer): IconTone | undefined {
 	switch (layer) {
-		case "outline":
-			return "bracket";
-		case "land":
-			return "textDim";
-		case "graticule":
-			return "line";
+		case "knob":
+			return "iconKnob";
+		case "light":
+			return "iconLight";
+		case "body":
+			return "iconBody";
+		case "shade":
+			return "iconShade";
+		case "base":
+			return "iconBase";
+		case "tip":
+			return "iconTip";
+		case "screen":
+			return "iconScreen";
+		case "prompt":
+			return "iconPrompt";
 		case "none":
 			return undefined;
 		default: {
@@ -48,38 +95,57 @@ function layerTone(
 	}
 }
 
-/** Runs of cells that share a layer, so a globe row is a handful of spans, not 28. */
-function runs(
-	row: string,
-	layers: readonly GlobeLayer[],
-): { text: string; layer: GlobeLayer }[] {
-	const cells = [...row];
-	const out: { text: string; layer: GlobeLayer }[] = [];
-	cells.forEach((cell, i) => {
-		const layer = layers[i] ?? "none";
+/** Runs of cells with the same two pixels, so a row is a handful of spans, not one per cell. Pure. */
+function runs(row: readonly IconCell[]): { cell: IconCell; width: number }[] {
+	const out: { cell: IconCell; width: number }[] = [];
+	for (const cell of row) {
 		const last = out.at(-1);
-		if (last && last.layer === layer) last.text += cell;
-		else out.push({ text: cell, layer });
-	});
+		if (last && last.cell.top === cell.top && last.cell.bottom === cell.bottom)
+			last.width += 1;
+		else out.push({ cell, width: 1 });
+	}
 	return out;
 }
 
 /**
- * The hero (AC-16): shown while the transcript is empty. A turning Braille globe with the wordmark and
- * three tips, or the ASCIIFont `PK` wordmark when the region is small or the glyphs are ASCII.
+ * How a run of cells draws: the same color top and bottom is a blank cell painted in it; two colors
+ * are an upper half block, the top pixel as its text color and the bottom one as its background; a
+ * pixel over the empty canvas is a half block alone. Pure.
+ */
+function cellLook(cell: IconCell): {
+	glyph: string;
+	fg?: IconTone;
+	bg?: IconTone;
+} {
+	const top = layerTone(cell.top);
+	const bottom = layerTone(cell.bottom);
+	if (top === bottom) return { glyph: " ", bg: top };
+	if (top === undefined) return { glyph: "\u2584", fg: bottom };
+	return { glyph: "\u2580", fg: top, bg: bottom };
+}
+
+/**
+ * True when the icon may paint cell backgrounds: truecolor and 256 colors. With 16 colors the canvas
+ * is the terminal's own background (spec 0003), so the hero shows only the badge. Pure.
+ */
+function paintsBackgrounds(mode: ColorMode): boolean {
+	return mode === "truecolor" || mode === "256";
+}
+
+/**
+ * The hero (AC-16): shown while the transcript is empty. pk's icon, a little red terminal whose `_`
+ * cursor blinks (`cursor`), over the pk badge and three tips; only the badge when the region is small,
+ * with 16 colors or with colors off (the ASCII art `pk` when the glyphs are ASCII). The icon is drawn two pixels a
+ * cell with half blocks (see `cellLook`), 14 columns by 8 rows.
  */
 export function Hero(props: {
 	width: number;
 	height: number;
-	rotation: number;
-	globe: boolean;
+	cursor: boolean;
+	art: boolean;
 }) {
 	const hud = useHud();
-	const frame = () =>
-		globeFrame(props.rotation, GLOBE_COLS, GLOBE_ROWS, {
-			graticule: hud.theme().mode !== "none",
-		});
-	const fontColor = () => hud.theme().title.fg ?? RGBA.defaultForeground();
+	const cells = createMemo(() => iconCells(iconFrame(props.cursor)));
 	return (
 		<box
 			flexDirection="column"
@@ -89,7 +155,7 @@ export function Hero(props: {
 			height={props.height}
 		>
 			<Show
-				when={props.globe}
+				when={props.art && paintsBackgrounds(hud.theme().mode)}
 				fallback={
 					<Show
 						when={hud.glyphs !== ASCII_GLYPHS}
@@ -105,27 +171,27 @@ export function Hero(props: {
 							</box>
 						}
 					>
-						<ascii_font
-							selectable={false}
-							text="PK"
-							font="tiny"
-							color={fontColor()}
-							backgroundColor={hud.theme().canvasBg}
-						/>
+						<Badge />
 					</Show>
 				}
 			>
-				<box flexDirection="column" width={GLOBE_COLS}>
-					<Index each={frame().rows}>
-						{(row, i) => (
+				<box flexDirection="column" width={ICON_COLS} height={ICON_ROWS}>
+					<Index each={cells()}>
+						{(row) => (
 							<text selectable={false} height={1} wrapMode="none">
-								<For each={runs(row(), frame().layers[i] ?? [])}>
+								<For each={runs(row())}>
 									{(run) => {
-										const tone = layerTone(run.layer);
-										return tone ? (
-											<span style={hud.theme()[tone]}>{run.text}</span>
-										) : (
-											<span>{run.text}</span>
+										const look = cellLook(run.cell);
+										const text = look.glyph.repeat(run.width);
+										return (
+											<span
+												style={{
+													fg: look.fg ? hud.theme()[look.fg].fg : undefined,
+													bg: look.bg ? hud.theme()[look.bg].fg : undefined,
+												}}
+											>
+												{text}
+											</span>
 										);
 									}}
 								</For>
@@ -133,9 +199,9 @@ export function Hero(props: {
 						)}
 					</Index>
 				</box>
-				<text selectable={false} height={1} marginTop={1}>
-					<Words tone="title">{`${hud.glyphs.wordmark} PK`}</Words>
-				</text>
+				<box marginTop={1}>
+					<Badge />
+				</box>
 			</Show>
 			<box flexDirection="column" alignItems="center" marginTop={1}>
 				<For each={TIPS}>

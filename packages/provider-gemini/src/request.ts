@@ -1,5 +1,7 @@
+import { effortBudget } from "@pk/provider";
 import type {
 	AssistantMessage,
+	EffortLevel,
 	JsonObject,
 	ModelRef,
 	ModelRequest,
@@ -45,8 +47,33 @@ export interface GeminiRequest {
 	}[];
 	readonly generationConfig: {
 		readonly maxOutputTokens?: number;
-		readonly thinkingConfig: { readonly includeThoughts: boolean };
+		readonly thinkingConfig: {
+			readonly includeThoughts: boolean;
+			/** Gemini 3 and later (spec 0045). */
+			readonly thinkingLevel?: EffortLevel;
+			/** Gemini 2.x (spec 0045). */
+			readonly thinkingBudget?: number;
+		};
 	};
+}
+
+/**
+ * The thinking fields for a request (spec 0045 vendor mapping): a token budget for `gemini-2.*`
+ * models, a thinking level for the rest, nothing without effort. Pure.
+ */
+export function thinkingEffort(
+	request: ModelRequest,
+): Pick<
+	GeminiRequest["generationConfig"]["thinkingConfig"],
+	"thinkingLevel" | "thinkingBudget"
+> {
+	const effort = request.effort;
+	if (effort === undefined) return {};
+	if (request.model.model.startsWith("gemini-2.")) {
+		const budget = effortBudget(effort, request.maxOutputTokens);
+		return budget === undefined ? {} : { thinkingBudget: budget };
+	}
+	return { thinkingLevel: effort };
 }
 
 const sameModel = (a: ModelRef, b: ModelRef): boolean =>
@@ -204,7 +231,7 @@ export function toGeminiRequest(request: ModelRequest): GeminiRequest {
 			...(request.maxOutputTokens === undefined
 				? {}
 				: { maxOutputTokens: request.maxOutputTokens }),
-			thinkingConfig: { includeThoughts: true },
+			thinkingConfig: { includeThoughts: true, ...thinkingEffort(request) },
 		},
 	};
 }

@@ -1,7 +1,10 @@
 import { describe, expect, test } from "bun:test";
+import { RGBA } from "@opentui/core";
 import { demoId } from "./demo/script.ts";
-import { HERO_RUN_MS } from "./hud-constants.ts";
+import { ICON_BLINK_MS } from "./icon.ts";
+import { PK_BADGE } from "./logo.ts";
 import { at, mountTui, pushSession } from "./test-support.tsx";
+import { PALETTE } from "./theme.ts";
 
 const usage = (
 	outputTokens: number,
@@ -104,10 +107,10 @@ describe("footer (spec 0003 AC-9)", () => {
 		const t = await mountTui({ session, width: 140, hints: ["esc stop"] });
 		try {
 			const footer = () => t.frame().split("\n").at(-2) ?? "";
-			expect(footer()).toContain("■ normal");
+			expect(footer()).toContain("■ manual");
 			expect(footer()).toContain("■ demo/scripted");
 			expect(footer()).toContain(
-				"esc stop · ctrl+o output · shift+tab mode · ctrl+b/f2 rails · ctrl+c quit",
+				"ctrl+e files · ctrl+s chats · ctrl+b/f2 rails · ctrl+c quit",
 			);
 			session.push(usage(100, { source: "unknown" }));
 			session.push(usage(100, { source: "unknown" }));
@@ -126,7 +129,7 @@ describe("footer (spec 0003 AC-9)", () => {
 		for (const [width, expected] of [
 			[120, "■ demo/scripted   ■ ctx 1%   ■ 15.0k tok"],
 			[80, "■ demo/scripted   ■ ctx 1%   ■ 15.0k tok"],
-			[60, "■ normal   ■ demo/scripted   ■ ctx 1%   ■ ─ +1 unpriced"],
+			[60, "■ manual   ■ demo/scripted   ■ ctx 1%   ■ ─ +1 unpriced"],
 		] as const) {
 			const session = pushSession();
 			const t = await mountTui({ session, width, contextWindow: 200_000 });
@@ -161,21 +164,15 @@ describe("rails (spec 0003 AC-10) and the toggle (AC-7)", () => {
 			contextWindow: 200_000,
 		});
 		try {
-			for (const empty of [
-				"no plan yet",
-				"no files yet",
-				"idle",
-				"no calls yet",
-			])
+			for (const empty of ["no folder", "no saved chats yet", "no calls yet"])
 				expect(t.frame()).toContain(empty);
 			await t.playDemo("y");
 			const frame = t.frame();
-			expect(frame).toMatch(/src\/pro.*etry\.ts \+3 -1/);
-			expect(frame).toMatch(/index\.ts r/);
-			expect(frame).toContain("$0.0031 +1 unpriced");
-			expect(frame).toContain("last turn $0.0000");
-			expect(frame).toMatch(/▓░+ {2}7%/);
-			expect(frame).toContain("◇ document the backo");
+			expect(frame).toContain("$0.0031 this session");
+			expect(frame).toContain("1 unpriced call");
+			expect(frame).toMatch(/▓░+ +7%/);
+			expect(frame).toMatch(/in \d/);
+			expect(frame).toContain("cache ");
 		} finally {
 			t.setup.renderer.destroy();
 		}
@@ -187,7 +184,7 @@ describe("rails (spec 0003 AC-10) and the toggle (AC-7)", () => {
 		try {
 			session.push(usage(10, { source: "unknown" }));
 			await t.advance(50);
-			expect(t.frame()).toContain("window unknown");
+			expect(t.frame()).toContain("of ? tokens");
 		} finally {
 			t.setup.renderer.destroy();
 		}
@@ -196,17 +193,17 @@ describe("rails (spec 0003 AC-10) and the toggle (AC-7)", () => {
 	test("Ctrl+B and F2 toggle the rails, and the toggle survives a resize", async () => {
 		const t = await mountTui({ width: 140, height: 40 });
 		try {
-			expect(t.frame()).toContain("SESSION");
+			expect(t.frame()).toContain("CONTEXT");
 			t.setup.mockInput.pressKey("b", { ctrl: true });
 			await t.advance(10);
-			expect(t.frame()).not.toContain("SESSION");
-			expect(t.frame()).not.toContain("ACTIVITY");
+			expect(t.frame()).not.toContain("CONTEXT");
+			expect(t.frame()).not.toContain("CHATS");
 			t.setup.resize(150, 40);
 			await t.advance(10);
-			expect(t.frame()).not.toContain("SESSION");
+			expect(t.frame()).not.toContain("CONTEXT");
 			t.setup.mockInput.pressKey("F2");
 			await t.advance(10);
-			expect(t.frame()).toContain("SESSION");
+			expect(t.frame()).toContain("CONTEXT");
 		} finally {
 			t.setup.renderer.destroy();
 		}
@@ -240,20 +237,32 @@ describe("too_small (spec 0003 AC-6)", () => {
 });
 
 describe("hero (spec 0003 AC-16) and idle (AC-19)", () => {
-	test("the globe turns, stops after 60 s, and nothing is pending once idle", async () => {
+	test("the icon's cursor blinks on one timer for as long as the hero shows", async () => {
 		const t = await mountTui({ width: 100, height: 40 });
 		try {
-			const globe = () => t.frame().split("\n").slice(2, 30).join("\n");
-			const first = globe();
-			await t.advance(125);
-			expect(globe()).not.toEqual(first);
-			expect(t.clock.pendingTimerCount).toBeGreaterThan(0);
-			await t.advance(HERO_RUN_MS, 1_000);
-			expect(t.store.state().heroStopped).toBe(true);
-			const stopped = globe();
-			await t.advance(1_000, 125);
-			expect(globe()).toEqual(stopped);
-			expect(t.clock.pendingTimerCount).toBe(0);
+			// The test terminal reports 16 colors; report truecolor so the icon is in its real colors.
+			Object.defineProperty(t.setup.renderer, "capabilities", {
+				get: () => ({ rgb: true }),
+			});
+			t.setup.renderer.emit("capabilities");
+			await t.advance(10);
+			const prompt = RGBA.fromHex(PALETTE.iconPrompt.hex);
+			const lit = () =>
+				t.setup
+					.captureSpans()
+					.lines.flatMap((line) => line.spans)
+					.filter((s) => s.bg.equals(prompt) || s.fg.equals(prompt))
+					.reduce((n, s) => n + s.text.length, 0);
+			const seen = new Set<number>();
+			for (let i = 0; i < 4; i++) {
+				seen.add(lit());
+				await t.advance(ICON_BLINK_MS, ICON_BLINK_MS);
+			}
+			// The `>` alone (five half block cells), then with the `_` cursor: three cells more.
+			expect([...seen].sort((a, b) => a - b)).toEqual([5, 8]);
+			expect(t.clock.pendingTimerCount).toBe(1);
+			await t.advance(120_000, 10_000);
+			expect(t.clock.pendingTimerCount).toBe(1);
 		} finally {
 			t.setup.renderer.destroy();
 		}
@@ -274,7 +283,38 @@ describe("hero (spec 0003 AC-16) and idle (AC-19)", () => {
 		}
 	});
 
-	test("a small region or ASCII mode shows the ASCIIFont wordmark instead of the globe", async () => {
+	test("the hero shows the pk badge under the icon, and the header brand is pk (spec 0044)", async () => {
+		const t = await mountTui({ width: 100, height: 40 });
+		try {
+			const frame = t.frame();
+			expect(frame).toContain(PK_BADGE.top);
+			expect(frame).toContain(`${PK_BADGE.side} pk ${PK_BADGE.side}`);
+			expect(frame).toContain(PK_BADGE.bottom);
+			expect(frame).not.toContain("◢◣");
+			expect(frame.split("\n")[0]?.trimStart().startsWith("pk")).toBe(true);
+		} finally {
+			t.setup.renderer.destroy();
+		}
+	});
+
+	test("with 16 colors the hero shows only the badge; truecolor adds the icon", async () => {
+		const t = await mountTui({ width: 100, height: 40 });
+		try {
+			// The test terminal reports 16 colors: the canvas stays the terminal's, so no icon.
+			expect(t.frame()).toContain(`${PK_BADGE.side} pk ${PK_BADGE.side}`);
+			expect(t.frame()).not.toContain("\u2580");
+			Object.defineProperty(t.setup.renderer, "capabilities", {
+				get: () => ({ rgb: true }),
+			});
+			t.setup.renderer.emit("capabilities");
+			await t.advance(10);
+			expect(t.frame()).toContain("\u2580");
+		} finally {
+			t.setup.renderer.destroy();
+		}
+	});
+
+	test("a small region or ASCII mode shows only the badge, no icon", async () => {
 		for (const options of [
 			{ width: 80, height: 20 },
 			{ width: 100, height: 40, ascii: true },
@@ -282,7 +322,12 @@ describe("hero (spec 0003 AC-16) and idle (AC-19)", () => {
 			const t = await mountTui(options);
 			try {
 				expect(t.frame()).toContain("type a prompt and press enter");
-				expect(t.frame()).not.toMatch(/[⠁-⣿]/);
+				const body = RGBA.fromHex(PALETTE.iconBody.hex);
+				const painted = t.setup
+					.captureSpans()
+					.lines.flatMap((line) => line.spans)
+					.filter((s) => s.bg.equals(body));
+				expect(painted).toEqual([]);
 				expect(t.clock.pendingTimerCount).toBe(0);
 			} finally {
 				t.setup.renderer.destroy();

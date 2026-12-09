@@ -35,6 +35,8 @@ function ctx() {
 		quit: () => {},
 		pick: async () => undefined,
 		secret: async () => undefined,
+		ask: async () => undefined,
+		effort: async () => undefined,
 		running: () => false,
 		session: {
 			events: (async function* () {})(),

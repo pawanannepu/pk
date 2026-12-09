@@ -1,8 +1,10 @@
 import type {
 	AgentEvent,
+	CallId,
 	JsonObject,
 	Message,
 	RequestId,
+	ToolCallBlock,
 	TurnEndReason,
 } from "@pk/schema";
 import type { Tool, ToolOutcome } from "@pk/tools";
@@ -13,7 +15,10 @@ export const TASK_TOOL_NAME = "task";
 export const SUBAGENT_MAX_TURNS = 40;
 /** The longest summary handed back to the parent, in characters. */
 export const SUBAGENT_SUMMARY_LIMIT = 20_000;
-/** The note a subagent's permission asks are denied with (AC-3). */
+/**
+ * The note a permission ask is denied with when it reaches the driver itself. Since spec 0040 a child
+ * asks through its parent's gate, so this is only a fallback for a child wired without one.
+ */
 export const SUBAGENT_DENY_NOTE =
 	"A subagent cannot ask the user for permission. Work without this call, and say in your summary what the parent agent should do instead.";
 
@@ -72,9 +77,16 @@ const INPUT_SCHEMA: JsonObject = {
 	additionalProperties: false,
 };
 
-/** The `task` tool (AC-1): runs `run` for a parsed input. Kind `read`: the subagent's own calls are checked. */
+/**
+ * The `task` tool (AC-1): runs `run` for a parsed input, with the call's ID so the run can tag its
+ * events (spec 0040). Kind `read`: the subagent's own calls are checked.
+ */
 export function createTaskTool(
-	run: (input: TaskInput, signal: AbortSignal) => Promise<ToolOutcome>,
+	run: (
+		input: TaskInput,
+		signal: AbortSignal,
+		callId: CallId | undefined,
+	) => Promise<ToolOutcome>,
 ): Tool {
 	const textError = (text: string): ToolOutcome => ({
 		content: [{ type: "text", text }],
@@ -84,7 +96,7 @@ export function createTaskTool(
 		definition: {
 			name: TASK_TOOL_NAME,
 			description:
-				"Hand a focused task, such as a wide code search or a question that needs many files read, to a subagent with its own fresh context. It uses your tools under the same permissions, cannot ask the user, and returns only a summary. Use it to keep large searches out of your context; do small lookups yourself.",
+				"Hand a focused, self-contained task to a subagent with its own fresh context: a wide code search, a question that needs many files read, or a separate piece of work such as building one component or app. It uses your tools under the same permissions (its permission asks go to the user like yours) and returns only a summary. Several task calls in one reply run at the same time, so split independent work into one task each. Do small lookups yourself.",
 			inputSchema: INPUT_SCHEMA,
 			kind: "read",
 		},
@@ -100,7 +112,7 @@ export function createTaskTool(
 			}
 			const parsed = parseTaskInput(Object.fromEntries(Object.entries(input)));
 			if ("error" in parsed) return textError(parsed.error);
-			return run(parsed, ctx.signal);
+			return run(parsed, ctx.signal, ctx.callId);
 		},
 		permissionKey: () => TASK_TOOL_NAME,
 		permissionTarget: () => undefined,
@@ -157,13 +169,15 @@ export interface ChildSession {
 }
 
 /**
- * Runs one prompt on a child session to its `turn_end` (AC-2, AC-3, AC-5): every permission ask is
- * denied with a note, and an abort interrupts the child. Closes the child.
+ * Runs one prompt on a child session to its `turn_end` (AC-2, AC-5): `onStep` hears each tool the
+ * child starts running (spec 0040), a permission ask that reaches the driver is denied with a note,
+ * and an abort interrupts the child. Closes the child.
  */
 export async function driveSubagent(
 	child: ChildSession,
 	prompt: string,
 	signal: AbortSignal,
+	onStep: (call: ToolCallBlock, toolCalls: number) => void = () => {},
 ): Promise<{
 	readonly reason: TurnEndReason;
 	readonly summary: string | undefined;
@@ -173,6 +187,8 @@ export async function driveSubagent(
 	signal.addEventListener("abort", onAbort, { once: true });
 	let reason: TurnEndReason = "interrupted";
 	let toolCalls = 0;
+	/** The child's calls by ID, from its assistant messages, so a run start can be named. */
+	let calls: ReadonlyMap<CallId, ToolCallBlock> = new Map();
 	try {
 		child.submit(subagentPrompt(prompt));
 		if (signal.aborted) child.interrupt();
@@ -184,6 +200,17 @@ export async function driveSubagent(
 				});
 			} else if (event.type === "tool_call_start") {
 				toolCalls += 1;
+			} else if (
+				event.type === "message" &&
+				event.message.role === "assistant"
+			) {
+				const blocks = event.message.content.flatMap((b) =>
+					b.type === "tool_call" ? [b] : [],
+				);
+				calls = new Map([...calls, ...blocks.map((b) => [b.id, b] as const)]);
+			} else if (event.type === "tool_run_start") {
+				const call = calls.get(event.callId);
+				if (call !== undefined) onStep(call, Math.max(1, toolCalls));
 			} else if (event.type === "turn_end") {
 				reason = event.reason;
 				break;

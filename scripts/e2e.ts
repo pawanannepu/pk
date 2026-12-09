@@ -536,18 +536,18 @@ try {
 
 		{
 			let planShown = false;
-			let normalAfter = false;
+			let autoAfter = false;
 			const run = await runPk(["--mode", "plan"], demoBase, async (io) => {
 				planShown = await io.waitFor("■ plan");
 				await Bun.sleep(300);
 				const from = io.output().length;
 				io.type("\x1b[Z");
-				normalAfter = await io.waitFor("normal", from);
+				autoAfter = await io.waitFor("auto", from);
 			});
 			check(
-				run.up && planShown && normalAfter && run.exitCode === 130,
-				"pk --mode plan: the footer shows plan, and Shift+Tab steps to normal",
-				`up ${run.up}, plan ${planShown}, normal after shift+tab ${normalAfter}, exit ${run.exitCode}`,
+				run.up && planShown && autoAfter && run.exitCode === 130,
+				"pk --mode plan: the footer shows plan, and Shift+Tab steps to auto (spec 0043)",
+				`up ${run.up}, plan ${planShown}, auto after shift+tab ${autoAfter}, exit ${run.exitCode}`,
 			);
 		}
 
@@ -559,24 +559,25 @@ try {
 				demoBase,
 				async (io) => {
 					line = await io.waitFor("skip all: every tool runs without asking");
-					marker = await io.waitFor("■ skip_all");
+					marker = await io.waitFor("■ skip all");
 				},
 			);
-			// The SGR in force just before a text: the marker and the line share the red token.
+			// The foreground color in force just before a text: the marker and the line share the red token.
 			const colorBefore = (raw: string, text: string) => {
 				const at = raw.indexOf(text);
+				if (at < 0) return undefined;
 				const codes = raw.slice(0, at).match(SGR) ?? [];
-				return codes.at(-1);
+				return codes.filter((code) => code.startsWith("\x1b[38;")).at(-1);
 			};
 			const lineColor = colorBefore(run.output, "skip all: every tool");
-			const markerColor = colorBefore(run.output, "skip_all");
+			const markerColor = colorBefore(run.output, "■");
 			check(
 				run.up &&
 					line &&
 					marker &&
 					lineColor !== undefined &&
 					lineColor === markerColor,
-				"pk --dangerously-skip-permissions: the red skip all line and a red skip_all marker",
+				"pk --dangerously-skip-permissions: the red skip all line and a red skip all marker",
 				`up ${run.up}, line ${line}, marker ${marker}, colors ${JSON.stringify([lineColor, markerColor])}`,
 			);
 		}
@@ -607,7 +608,7 @@ try {
 				JSON.stringify({ permissions: { mode: "skip_all" } }),
 			);
 			let warned = false;
-			let normal = false;
+			let auto = false;
 			const run = await runPk(
 				[],
 				{ ...demoBase, PK_HOME: settingsHome.home },
@@ -615,16 +616,16 @@ try {
 					warned = await io.waitFor(
 						'permissions.mode "skip_all" in your settings is ignored.',
 					);
-					normal = await io.waitFor("■ normal");
+					auto = await io.waitFor("■ auto");
 				},
 			);
 			check(
 				run.up &&
 					warned &&
-					normal &&
+					auto &&
 					!plain(run.output).includes("skip all: every tool"),
-				'permissions.mode "skip_all" in settings: pk starts in normal with the warning notice',
-				`up ${run.up}, warning ${warned}, normal ${normal}`,
+				'permissions.mode "skip_all" in settings: pk starts in auto (the screen default) with the warning notice',
+				`up ${run.up}, warning ${warned}, auto ${auto}`,
 			);
 		}
 	}

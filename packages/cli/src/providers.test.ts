@@ -193,7 +193,7 @@ describe("provider registry (AC-9)", () => {
 		const noModel = thrown(() => registry.mainModel());
 		expect([noModel.code, noModel.message]).toEqual([
 			"provider.no_model",
-			`No model set. Add "model": { "main": "openai/<model>" } to ${SETTINGS_PATH}.`,
+			`No model set. Run pk to set one up, or add "model": { "main": "openai/<model>" } to ${SETTINGS_PATH}.`,
 		]);
 	});
 

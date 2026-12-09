@@ -5,7 +5,11 @@ import { join } from "node:path";
 import type { AgentSession } from "@pk/agent";
 import { isPkError, silentLogger } from "@pk/env";
 import { type AgentEvent, Settings } from "@pk/schema";
-import { closeWithin, prepareSession } from "./session-setup.ts";
+import {
+	closeWithin,
+	effortFromSettings,
+	prepareSession,
+} from "./session-setup.ts";
 
 const CALL = "call_01JDX8Z3QK5V7W9Y0A2B4C6D01";
 
@@ -116,6 +120,43 @@ describe("prepareSession (spec 0005 AC-1, AC-16)", () => {
 		expect(isPkError(error) && error.code).toBe("provider.no_model");
 	});
 
+	test("with allowSetup, no model opens on the stand in model and owes model setup (spec 0042 AC-1)", async () => {
+		const prepared = await prepareSession({
+			...input(Settings.parse({})),
+			allowSetup: true,
+		});
+		expect(prepared.model).toEqual({ provider: "pk", model: "setup" });
+		expect(prepared.setup).toBe("model");
+		expect(prepared.info).toBeUndefined();
+		await closeWithin(prepared.session);
+	});
+
+	test("with allowSetup, a model whose provider has no key owes key setup (spec 0042 AC-2)", async () => {
+		const settings = Settings.parse({ model: { main: "groq/llama" } });
+		const missing = await prepareSession({
+			...input(settings),
+			allowSetup: true,
+		});
+		expect(missing.setup).toBe("key");
+		// The saved model has no key, so the session shows no model and keeps it waiting.
+		expect(missing.model).toEqual({ provider: "pk", model: "setup" });
+		expect(missing.session.models.main).toEqual({
+			provider: "pk",
+			model: "setup",
+		});
+		expect(missing.waiting).toEqual({ provider: "groq", model: "llama" });
+		expect(missing.info).toBeUndefined();
+		await closeWithin(missing.session);
+		const present = await prepareSession({
+			...input(settings, { GROQ_API_KEY: "gsk-env-key" }),
+			allowSetup: true,
+		});
+		expect(present.setup).toBeUndefined();
+		expect(present.model).toEqual({ provider: "groq", model: "llama" });
+		expect(present.waiting).toBeUndefined();
+		await closeWithin(present.session);
+	});
+
 	test("an invalid fake script is refused before the model is looked at", async () => {
 		const path = join(root, "bad.json");
 		writeFileSync(path, "{not json");
@@ -196,5 +237,27 @@ describe("prepareSession start mode wiring (spec 0006 AC-7, AC-8)", () => {
 		session.setMode("skip_all");
 		expect(session.mode).toBe("skip_all");
 		await closeWithin(session);
+	});
+});
+
+describe("effortFromSettings (spec 0045 AC-6)", () => {
+	const ref = { provider: "anthropic", model: "claude-opus-5-5" };
+	const settings = Settings.parse({
+		effort: { "anthropic/claude-opus-5-5": "high" },
+	});
+	test("the flag beats the saved value and is scoped to the run", () => {
+		expect(effortFromSettings(ref, settings, "low")).toEqual({
+			level: "low",
+			scope: "run",
+		});
+	});
+	test("the saved value for that model, else nothing", () => {
+		expect(effortFromSettings(ref, settings, undefined)).toEqual({
+			level: "high",
+			scope: "saved",
+		});
+		expect(
+			effortFromSettings({ ...ref, model: "other" }, settings, undefined),
+		).toBeUndefined();
 	});
 });

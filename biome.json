@@ -51,6 +51,16 @@
 					}
 				}
 			}
+		},
+		{
+			"includes": ["site/**"],
+			"linter": {
+				"rules": {
+					"style": {
+						"noDescendingSpecificity": "off"
+					}
+				}
+			}
 		}
 	],
 	"javascript": {

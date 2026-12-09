@@ -70,17 +70,19 @@ export function deniedText(
 	return note === undefined ? DENIED_TEXT : `${DENIED_TEXT} (note: ${note})`;
 }
 
-/** A mode in words, as notices show it: `accept edits`, `skip all`. */
+/** A mode in words, as notices show it: `manual`, `accept edits`, `skip all` (spec 0043). */
 export function modeWords(mode: PermissionMode): string {
 	switch (mode) {
 		case "normal":
-			return "normal";
+			return "manual";
 		case "accept_edits":
 			return "accept edits";
 		case "plan":
 			return "plan";
 		case "skip_all":
 			return "skip all";
+		case "auto":
+			return "auto";
 		default: {
 			const unhandled: never = mode;
 			return unhandled;

@@ -2,12 +2,14 @@ import type {
 	AgentEvent,
 	AskReason,
 	CallId,
+	EffortLevel,
 	JsonObject,
 	MessageId,
 	ModelRef,
 	PermissionMode,
 	RequestId,
 	ResultOutcome,
+	SubagentRef,
 	TodoItem,
 	ToolCallBlock,
 	ToolDisplayDetails,
@@ -41,6 +43,11 @@ export interface ToolView {
 	readonly preview?: readonly string[];
 	/** Lines of output beyond `preview`. */
 	readonly previewMore?: number;
+	/** A `task` call's subagent (spec 0040): the tool it runs now and its tool calls so far. */
+	readonly subagent?: {
+		readonly step: string;
+		readonly toolCalls: number;
+	};
 }
 
 /** How loud a transcript notice is. */
@@ -51,7 +58,13 @@ export const SKIP_ALL_LINE = "skip all: every tool runs without asking";
 
 /** One item of the transcript, keyed so Solid keeps its slot while it streams. */
 export type TranscriptItem =
-	| { readonly kind: "user"; readonly key: string; readonly text: string }
+	| {
+			readonly kind: "user";
+			readonly key: string;
+			readonly text: string;
+			/** Clock time the prompt was sent, shown on its block. */
+			readonly at?: number;
+	  }
 	| {
 			readonly kind: "text";
 			readonly key: string;
@@ -83,6 +96,21 @@ export type TranscriptItem =
 			readonly lines: readonly string[];
 	  }
 	| {
+			/** The dim line that closes a finished turn (spec 0040): how long, how many calls, the cost. */
+			readonly kind: "turn_summary";
+			readonly key: string;
+			readonly durationMs: number;
+			readonly toolCalls: number;
+			/** Known cost of the turn; absent when nothing was priced. */
+			readonly microUsd?: number;
+	  }
+	| {
+			/** A plan waiting for your approval (spec 0043): markdown in a framed block. */
+			readonly kind: "plan";
+			readonly key: string;
+			readonly text: string;
+	  }
+	| {
 			readonly kind: "error";
 			readonly key: string;
 			readonly code: string;
@@ -104,6 +132,8 @@ export interface PendingPermission {
 	readonly kind: ToolKind;
 	/** Why it asks even where a mode or rule would allow (spec 0009 AC-6). */
 	readonly reason?: AskReason;
+	/** Set when a subagent asks (spec 0040): its task call and label. */
+	readonly via?: SubagentRef;
 }
 
 /** One file the session touched, by first touch. */
@@ -119,6 +149,14 @@ export interface HudState {
 	readonly turn: {
 		readonly status: "idle" | "running";
 		readonly turnId?: TurnId;
+		/** Clock time of `turn_start`, for the busy line's elapsed time. */
+		readonly startedAt?: number;
+		/** Output tokens this turn: counted from `usage`, plus an estimate for the reply streaming now. */
+		readonly outputTokens?: number;
+		/** Characters streamed since the last `usage`, estimated at four per token. */
+		readonly streamedChars?: number;
+		/** The main agent's tool calls this turn. */
+		readonly toolCalls?: number;
 	};
 	readonly submitting: boolean;
 	readonly transcript: readonly TranscriptItem[];
@@ -134,6 +172,11 @@ export interface HudState {
 		readonly totalTokens: number;
 		readonly lastContextTokens: number;
 		readonly calls: number;
+		/** Session totals over every call (subagents included), by kind. */
+		readonly inputTokens: number;
+		readonly outputTokens: number;
+		readonly cacheReadTokens: number;
+		readonly cacheWriteTokens: number;
 		readonly recentOutput: readonly number[];
 	};
 	readonly cost: {
@@ -144,6 +187,8 @@ export interface HudState {
 	};
 	readonly todos: readonly TodoItem[];
 	readonly model: ModelRef;
+	/** The main model's effort, from the last `effort_change`; absent is the vendor default (spec 0045 AC-14). */
+	readonly effort?: EffortLevel;
 	/** The main model's context window: `info.contextWindow`, then each main `model_change` (spec 0020 AC-4). */
 	readonly contextWindow?: number;
 	/** The permission mode: `info.mode`, then each `mode_change`. */
@@ -152,7 +197,6 @@ export interface HudState {
 	readonly warnings: number;
 	/** Since the last `turn_start`. */
 	readonly errors: number;
-	readonly heroStopped: boolean;
 	/** A prompt was submitted or a message arrived: the hero gives way (spec 0006 AC-11). */
 	readonly hasMessage: boolean;
 	/** Counter for keys of items that have no ID of their own. */
@@ -177,7 +221,6 @@ export type UiAction =
 			readonly lines: readonly string[];
 	  }
 	| { readonly type: "ui_tool_output_toggle" }
-	| { readonly type: "ui_hero_timeout" }
 	| { readonly type: "ui_stream_end" }
 	| { readonly type: "ui_stream_failed"; readonly message: string };
 
@@ -202,7 +245,16 @@ export function initialHudState(
 		tools: {},
 		permissions: [],
 		files: [],
-		usage: { totalTokens: 0, lastContextTokens: 0, calls: 0, recentOutput: [] },
+		usage: {
+			totalTokens: 0,
+			lastContextTokens: 0,
+			calls: 0,
+			inputTokens: 0,
+			outputTokens: 0,
+			cacheReadTokens: 0,
+			cacheWriteTokens: 0,
+			recentOutput: [],
+		},
 		cost: {
 			knownMicroUsd: 0,
 			pricedCalls: 0,
@@ -214,7 +266,6 @@ export function initialHudState(
 		mode,
 		warnings: 0,
 		errors: 0,
-		heroStopped: false,
 		hasMessage: false,
 		nextKey: 0,
 		toolOutput: false,

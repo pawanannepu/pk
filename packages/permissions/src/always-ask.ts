@@ -21,8 +21,11 @@ const shortFlags = (args: readonly string[]): string =>
 		.map((a) => a.slice(1))
 		.join("");
 
-/** The program and its arguments, after env assignments and wrappers. */
-function programOf(part: string): { name: string; args: readonly string[] } {
+/** The program and its arguments, after env assignments and wrappers. Pure. */
+export function programOf(part: string): {
+	name: string;
+	args: readonly string[];
+} {
 	let words = wordsOf(part);
 	for (;;) {
 		const first = words[0];

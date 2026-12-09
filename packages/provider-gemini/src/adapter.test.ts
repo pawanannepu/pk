@@ -362,3 +362,29 @@ describe("errors and headers (AC-4, AC-5)", () => {
 		);
 	});
 });
+
+describe("effort (spec 0045 AC-15)", () => {
+	test("no effort leaves thinkingConfig as it was", () => {
+		expect(toGeminiRequest(REQUEST).generationConfig.thinkingConfig).toEqual({
+			includeThoughts: true,
+		});
+	});
+	test("Gemini 3 and later get thinkingLevel", () => {
+		expect(
+			toGeminiRequest({ ...REQUEST, effort: "high" }).generationConfig
+				.thinkingConfig,
+		).toEqual({ includeThoughts: true, thinkingLevel: "high" });
+	});
+	test("gemini-2.* gets a thinking budget from the output limit", () => {
+		const body = toGeminiRequest({
+			...REQUEST,
+			model: { provider: "gemini", model: "gemini-2.5-pro" },
+			effort: "medium",
+			maxOutputTokens: 10_000,
+		});
+		expect(body.generationConfig.thinkingConfig).toEqual({
+			includeThoughts: true,
+			thinkingBudget: 5_000,
+		});
+	});
+});

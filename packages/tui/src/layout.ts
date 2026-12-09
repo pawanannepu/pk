@@ -1,5 +1,5 @@
-/** Rail width in columns: a `vrule` plus 23 for panels. */
-export const RAIL_WIDTH = 24;
+/** Rail width in columns: a `vrule` plus 29 for panels (room for file names and chat titles). */
+export const RAIL_WIDTH = 30;
 /** The gap column between a rail and the center. */
 export const RAIL_GAP = 1;
 /** Below this many columns or rows the `too_small` notice is drawn over the screen. */

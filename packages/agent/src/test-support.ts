@@ -166,6 +166,10 @@ export interface HarnessOptions {
 	readonly hooks?: AgentDeps["hooks"];
 	/** Offer the task tool (spec 0037). */
 	readonly subagents?: boolean;
+	/** The flag or saved effort (spec 0045). */
+	readonly effortFor?: AgentDeps["effortFor"];
+	/** Fresh model facts read at each call, like the live directory (spec 0045). */
+	readonly priceInfo?: AgentDeps["priceInfo"];
 }
 
 /** A session on the fake provider, with an event reader. */
@@ -243,6 +247,12 @@ export function startSession(
 		...(options.subagents === undefined
 			? {}
 			: { subagents: options.subagents }),
+		...(options.effortFor === undefined
+			? {}
+			: { effortFor: options.effortFor }),
+		...(options.priceInfo === undefined
+			? {}
+			: { priceInfo: options.priceInfo }),
 	});
 	const reader = session.events[Symbol.asyncIterator]();
 	const events: AgentEvent[] = [];

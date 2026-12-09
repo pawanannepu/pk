@@ -200,6 +200,22 @@ for (const name of packageNames) {
 		if (file.endsWith(".tsx") && name !== "tui")
 			fail(`${rel}: JSX (.tsx) is only allowed in packages/tui`);
 		const { imports, usesBunGlobal } = scan(file, source);
+		// spec 0001 "Native library home": loading @pk/tui evaluates OpenTUI, which makes Bun write its
+		// native library into TMPDIR. `cli` must reach it only through `import("@pk/tui")` after the
+		// exec; `import type` is erased, so the transpiler reports only value imports here.
+		if (name === "cli" && !isTest) {
+			const transpiler = new Bun.Transpiler({ loader: "ts" });
+			for (const entry of transpiler.scanImports(
+				source.replace(/^#![^\n]*/, ""),
+			))
+				if (
+					packageOf(entry.path) === "@pk/tui" &&
+					entry.kind !== "dynamic-import"
+				)
+					fail(
+						`${rel}: value import of @pk/tui loads OpenTUI before the native library exec; use \`import type\` or move the value out of tui`,
+					);
+		}
 		if (rule.core && usesBunGlobal)
 			fail(`${rel}: core packages must not use Bun.* (put it in platform)`);
 

@@ -8,6 +8,7 @@ import {
 import {
 	AgentId,
 	CallId,
+	EffortLevel,
 	MessageId,
 	ModelRef,
 	ModelRole,
@@ -64,12 +65,24 @@ export const NOT_RUN_TEXT =
  */
 export const DENY_RULE_TEXT = "blocked by a deny rule";
 
+/**
+ * The text a call the auto mode reviewer blocked gets as its result start (spec 0043). The loop adds
+ * the reviewer's reason and what to do next.
+ */
+export const AUTO_BLOCKED_TEXT = "blocked by auto mode";
+
 /** Why a permission request asks even where a mode or rule would allow (spec 0009 AC-6). */
 export const AskReason = z.enum([
 	"destructive",
 	"outside_project",
 	"ask_rule",
 	"unsandboxed",
+	/** A write to a protected path such as `.git/` or a shell rc file (spec 0043). */
+	"protected_path",
+	/** Auto mode paused after too many blocks, so the reviewer's call asks you (spec 0043). */
+	"auto_paused",
+	/** `exit_plan_mode`: the plan waits for your approval (spec 0043). */
+	"plan_approval",
 ]);
 /** Why a permission request asks. */
 export type AskReason = z.infer<typeof AskReason>;
@@ -84,7 +97,11 @@ export type ResultOutcome = "denied" | "blocked" | "not_run";
 export function classifyResultText(text: string): ResultOutcome | undefined {
 	if (text === NOT_RUN_TEXT) return "not_run";
 	if (text.startsWith(DENIED_TEXT)) return "denied";
-	if (text.startsWith(PLAN_BLOCKED_TEXT) || text.startsWith(DENY_RULE_TEXT))
+	if (
+		text.startsWith(PLAN_BLOCKED_TEXT) ||
+		text.startsWith(DENY_RULE_TEXT) ||
+		text.startsWith(AUTO_BLOCKED_TEXT)
+	)
 		return "blocked";
 	return undefined;
 }
@@ -106,6 +123,13 @@ export const TurnError = z
 	.readonly();
 /** The error a turn ended with. */
 export type TurnError = z.infer<typeof TurnError>;
+
+/** Which subagent an event is about (spec 0040): the parent's `task` call and that task's label. */
+export const SubagentRef = z
+	.object({ callId: CallId, description: z.string() })
+	.readonly();
+/** Which subagent an event is about. */
+export type SubagentRef = z.infer<typeof SubagentRef>;
 
 /**
  * The envelope every event carries. `seq` starts at 0 for each session object and rises by one with
@@ -163,8 +187,28 @@ export const AgentEvent = z.discriminatedUnion("type", [
 			kind: ToolKind,
 			/** Set when the call is on the always ask list or matched an ask rule. */
 			reason: AskReason.optional(),
+			/**
+			 * Set when a subagent asks (spec 0040): the parent's `task` call it runs under and that task's
+			 * label. Its `agentId` is the subagent's; answer it with `respond` like any other request.
+			 */
+			via: SubagentRef.optional(),
 		})
 		.readonly(),
+	z
+		.object({
+			...envelope,
+			type: z.literal("subagent_step"),
+			/** The parent's `task` call and its label. */
+			via: SubagentRef,
+			/** The tool the subagent is running now. */
+			call: ToolCallBlock,
+			/** Tool calls the subagent has made so far, this one included. */
+			toolCalls: z.number().int().min(1),
+		})
+		.readonly()
+		.describe(
+			"A subagent started running a tool (spec 0040), so the screen can show its progress under the task call.",
+		),
 	z
 		.object({ ...envelope, type: z.literal("tool_run_start"), callId: CallId })
 		.readonly(),
@@ -200,6 +244,17 @@ export const AgentEvent = z.discriminatedUnion("type", [
 			model: ModelRef,
 			/** The new main model's context window in tokens, when pk knows it (spec 0020 AC-4). */
 			contextWindow: z.number().int().positive().optional(),
+		})
+		.readonly(),
+	z
+		.object({
+			...envelope,
+			type: z.literal("effort_change"),
+			/** The main model's effort now; absent means the vendor default (spec 0045 AC-7). */
+			effort: EffortLevel.optional(),
+			/** Where the level came from: saved, this session only, a flag for this run, or the default. */
+			scope: z.enum(["saved", "session", "run", "default"]),
+			model: ModelRef,
 		})
 		.readonly(),
 	z

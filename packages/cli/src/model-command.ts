@@ -1,17 +1,20 @@
 import { isPkError } from "@pk/env";
-import { MODEL_CATALOG, type ModelInfo } from "@pk/provider";
+import type { ModelInfo } from "@pk/provider";
 import {
 	formatModelRef,
+	isNoModel,
 	type ModelRef,
 	ModelRefInput,
 	ModelRole,
+	NO_MODEL_LABEL,
 	type ProviderId,
 	type Settings,
 } from "@pk/schema";
 import type { PickOption, SlashCommand } from "@pk/tui";
+import type { LiveModel, ModelDirectory } from "./model-directory.ts";
 
 const USAGE =
-	"Use /model, /model provider/model, or /model summarize|subagent provider/model.";
+	"Use /model, /model provider/model, or /model summarize|subagent|review provider/model.";
 
 /** What `/model` was asked to do. */
 export type ModelArgs =
@@ -58,31 +61,64 @@ export function modelDetail(info: ModelInfo): string {
 }
 
 /**
- * The `/model` pick list (spec 0020 AC-5): the current main model, then catalog models of usable
- * providers, then settings `models` entries, without repeats. Pure.
+ * The `/model` pick list (spec 0020 AC-5): the current main model, then every model the usable
+ * providers list live, then settings `models` entries, without repeats. Pure.
  */
 export function modelOptions(
 	current: ModelRef,
 	settings: Settings,
-	usable: (provider: ProviderId) => boolean,
+	live: readonly LiveModel[],
 	infoFor: (ref: ModelRef) => ModelInfo,
 ): readonly PickOption<ModelRef>[] {
-	const catalog = Object.entries(MODEL_CATALOG).flatMap(([provider, models]) =>
-		usable(provider)
-			? Object.keys(models).map((model) => ({ provider, model }))
-			: [],
-	);
 	const fromSettings = Object.keys(settings.models ?? {}).flatMap((key) => {
 		const parsed = ModelRefInput.safeParse(key);
 		return parsed.success ? [parsed.data] : [];
 	});
+	const names = new Map(
+		live.flatMap((m) =>
+			m.name === undefined ? [] : [[formatModelRef(m.ref), m.name] as const],
+		),
+	);
 	const seen = new Set<string>();
-	return [current, ...catalog, ...fromSettings].flatMap((ref) => {
-		const label = formatModelRef(ref);
-		if (seen.has(label)) return [];
-		seen.add(label);
-		return [{ label, detail: modelDetail(infoFor(ref)), value: ref }];
-	});
+	return [current, ...live.map((m) => m.ref), ...fromSettings].flatMap(
+		(ref) => {
+			const label = formatModelRef(ref);
+			if (seen.has(label)) return [];
+			seen.add(label);
+			const name = names.get(label);
+			return [
+				{
+					label,
+					detail: `${modelDetail(infoFor(ref))}${name === undefined ? "" : ` · ${name}`}`,
+					value: ref,
+				},
+			];
+		},
+	);
+}
+
+/** The usable providers' live lists, merged; errors as one line each. */
+export async function liveModels(
+	providers: readonly ProviderId[],
+	directory: Pick<ModelDirectory, "list">,
+): Promise<{
+	readonly models: readonly LiveModel[];
+	readonly errors: readonly string[];
+}> {
+	const lists = await Promise.all(
+		providers.map(async (provider) => ({
+			provider,
+			result: await directory.list(provider),
+		})),
+	);
+	return {
+		models: lists.flatMap((l) => l.result.models),
+		errors: lists.flatMap((l) =>
+			l.result.error === undefined || l.result.models.length > 0
+				? []
+				: [`${l.provider}: ${l.result.error}`],
+		),
+	};
 }
 
 /**
@@ -143,6 +179,9 @@ export interface ModelCommandDeps {
 	readonly savedFor: string;
 	readonly files: ChoiceFiles;
 	readonly usable: (provider: ProviderId) => boolean;
+	/** Every provider pk knows, for the live lists of the usable ones. */
+	readonly providers: readonly ProviderId[];
+	readonly directory: Pick<ModelDirectory, "list">;
 	readonly infoFor: (ref: ModelRef) => ModelInfo;
 }
 
@@ -150,13 +189,15 @@ const ROLE_NAMES: Readonly<Record<ModelRole, string>> = {
 	main: "Main",
 	summarize: "Summarize",
 	subagent: "Subagent",
+	review: "Auto mode reviewer",
 };
 
 /** `/model`: pick or name a model for a role, guard tool calling, switch and save (spec 0020). */
 export function modelCommand(deps: ModelCommandDeps): SlashCommand {
 	return {
 		name: "model",
-		description: "switch the model, or set the summarize or subagent model",
+		description:
+			"switch the model, or set the summarize, subagent or review model",
 		args: "[role] [provider/model]",
 		source: "pk",
 		async run(args, ctx) {
@@ -181,9 +222,16 @@ export function modelCommand(deps: ModelCommandDeps): SlashCommand {
 					ctx.notice("warning", parsed.text);
 					return;
 				case "pick": {
+					const usable = deps.providers.filter(deps.usable);
+					const live = await liveModels(usable, deps.directory);
+					for (const error of live.errors) {
+						if (!/connect|fetch failed|ECONNREFUSED/i.test(error)) {
+							ctx.notice("warning", `Could not list models of ${error}.`);
+						}
+					}
 					const chosen = await ctx.pick(
-						"Main model",
-						modelOptions(current, deps.settings, deps.usable, deps.infoFor),
+						`Main model ${"·"} ${live.models.length} available ${"·"} type to filter`,
+						modelOptions(current, deps.settings, live.models, deps.infoFor),
 					);
 					if (chosen === undefined) return;
 					role = "main";
@@ -205,7 +253,12 @@ export function modelCommand(deps: ModelCommandDeps): SlashCommand {
 					`${name} cannot call tools; pk can only chat with it.`,
 					[
 						{ label: "Switch anyway", value: true },
-						{ label: `Keep ${formatModelRef(current)}`, value: false },
+						{
+							label: isNoModel(current)
+								? `Keep ${NO_MODEL_LABEL}`
+								: `Keep ${formatModelRef(current)}`,
+							value: false,
+						},
 					],
 				);
 				if (go !== true) return;

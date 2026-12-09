@@ -145,6 +145,8 @@ describe("/cost (AC-4)", () => {
 			quit: () => {},
 			pick: async () => undefined,
 			secret: async () => undefined,
+			ask: async () => undefined,
+			effort: async () => undefined,
 			running: () => false,
 			session,
 			info: {

@@ -314,6 +314,22 @@ describe("loadSettings (AC-12)", () => {
 });
 
 describe("mergeSettings", () => {
+	test("a model's effort support is replaced whole, saved efforts merge by model (spec 0045)", () => {
+		const merged = mergeSettings([
+			{
+				models: {
+					"a/m": { effort: { levels: ["low", "high"], default: "low" } },
+				},
+				effort: { "a/m": "low" },
+			},
+			{
+				models: { "a/m": { effort: { levels: ["high"] } } },
+				effort: { "a/n": "max" },
+			},
+		]);
+		expect(merged.models?.["a/m"]?.effort).toEqual({ levels: ["high"] });
+		expect(merged.effort).toEqual({ "a/m": "low", "a/n": "max" });
+	});
 	test("an empty list gives empty settings", () => {
 		expect(mergeSettings([])).toEqual({});
 	});
@@ -354,6 +370,40 @@ describe("project hooks stay apart (spec 0034 AC-2)", () => {
 		const error = await failure(
 			loadSettings(
 				input({ [PROJECT_FILE]: { hooks: { beforeTool: [{ timeout: 5 }] } } }),
+			),
+		);
+		expect(error.code).toBe("settings.invalid");
+	});
+});
+
+describe("an unusable model name does not stop pk", () => {
+	test("drops openrouter//model with a bad_model warning and keeps the rest", async () => {
+		const loaded = await loadSettings(
+			input({
+				[USER_FILE]: {
+					model: { main: "openrouter//model", subagent: "openai/gpt-x" },
+				},
+			}),
+		);
+		expect(loaded.settings.model?.main).toBeUndefined();
+		expect(loaded.settings.model?.subagent).toEqual({
+			provider: "openai",
+			model: "gpt-x",
+		});
+		expect(loaded.warnings).toContainEqual(
+			expect.objectContaining({ code: "bad_model", path: "model.main" }),
+		);
+	});
+
+	test("other invalid values still fail", async () => {
+		const error = await failure(
+			loadSettings(
+				input({
+					[USER_FILE]: {
+						model: { main: "openrouter//model" },
+						limits: { maxTurns: -1 },
+					},
+				}),
 			),
 		);
 		expect(error.code).toBe("settings.invalid");

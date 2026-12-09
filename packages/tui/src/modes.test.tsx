@@ -25,25 +25,25 @@ async function atPermission(options: MountOptions = {}) {
 }
 
 describe("Shift+Tab (spec 0006 AC-10)", () => {
-	test("cycles normal, accept_edits, plan and back; the footer and SESSION rail follow", async () => {
+	test("cycles manual, accept edits, plan, auto and back; the footer follows (spec 0043)", async () => {
 		const t = await mountTui();
 		try {
-			expect(footer(t)).toContain("■ normal");
+			expect(footer(t)).toContain("■ manual");
 			expect(footer(t)).toContain("shift+tab mode");
 			await shiftTab(t);
-			expect(footer(t)).toContain("■ accept_edits");
+			expect(footer(t)).toContain("■ accept edits");
 			await shiftTab(t);
 			expect(footer(t)).toContain("■ plan");
-			// The SESSION rail's mode row.
-			expect(
-				t
-					.frame()
-					.split("\n")
-					.some((line) => line.startsWith(" plan ")),
-			).toBe(true);
 			await shiftTab(t);
-			expect(footer(t)).toContain("■ normal");
-			expect(t.recorded.modes).toEqual(["accept_edits", "plan", "normal"]);
+			expect(footer(t)).toContain("■ auto");
+			await shiftTab(t);
+			expect(footer(t)).toContain("■ manual");
+			expect(t.recorded.modes).toEqual([
+				"accept_edits",
+				"plan",
+				"auto",
+				"normal",
+			]);
 			expect(t.frame()).not.toContain(SKIP_ALL_LINE);
 		} finally {
 			t.setup.renderer.destroy();
@@ -66,13 +66,13 @@ describe("Shift+Tab (spec 0006 AC-10)", () => {
 	test("with the skip flag the cycle reaches skip_all and adds the red line on each entry", async () => {
 		const t = await mountTui({ skipAllAvailable: true });
 		try {
-			for (let i = 0; i < 3; i++) await shiftTab(t);
-			expect(footer(t)).toContain("■ skip_all");
+			for (let i = 0; i < 4; i++) await shiftTab(t);
+			expect(footer(t)).toContain("■ skip all");
 			expect(t.frame()).toContain(SKIP_ALL_LINE);
 			await shiftTab(t);
-			expect(footer(t)).toContain("■ normal");
+			expect(footer(t)).toContain("■ manual");
 			expect(t.frame()).toContain(SKIP_ALL_LINE);
-			for (let i = 0; i < 3; i++) await shiftTab(t);
+			for (let i = 0; i < 4; i++) await shiftTab(t);
 			const lines = t.frame().split(SKIP_ALL_LINE).length - 1;
 			expect(lines).toBe(2);
 			// The red line does not end the hero.
@@ -86,7 +86,7 @@ describe("Shift+Tab (spec 0006 AC-10)", () => {
 		const t = await mountTui({ mode: "skip_all", skipAllAvailable: true });
 		try {
 			expect(t.frame()).toContain(SKIP_ALL_LINE);
-			expect(footer(t)).toContain("■ skip_all");
+			expect(footer(t)).toContain("■ skip all");
 		} finally {
 			t.setup.renderer.destroy();
 		}

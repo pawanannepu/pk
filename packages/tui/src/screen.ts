@@ -21,6 +21,16 @@ export interface TuiHandle<T> {
 }
 
 /**
+ * Autowrap (DECAWM) off while pk owns the screen. With it on, a glyph the terminal draws wider than
+ * OpenTUI measured on the full width last row wraps past the bottom edge and scrolls the alternate
+ * screen, and some terminals (macOS Terminal) keep those rows as scrollback: old frames pile up above
+ * the live one and the wheel scrolls the window instead of the transcript.
+ */
+export const AUTOWRAP_OFF = "\x1b[?7l";
+/** Autowrap back on, written when the screen closes or is suspended. */
+export const AUTOWRAP_ON = "\x1b[?7h";
+
+/**
  * Creates the renderer, mounts `view`, and returns the handle. `result` is read once, when the screen
  * has closed. Ctrl+C and signals stay with `cli`: OpenTUI's own exit handling is off.
  */
@@ -37,6 +47,11 @@ export async function openScreen<T>(
 		exitSignals: [],
 	});
 	await render(view(renderer), renderer);
+	const out = config.stdout ?? process.stdout;
+	const autowrap = (on: boolean): void => {
+		if (out.isTTY) out.write(on ? AUTOWRAP_ON : AUTOWRAP_OFF);
+	};
+	autowrap(false);
 
 	let resolveClosed: (value: T) => void = () => {};
 	const closed = new Promise<T>((resolve) => {
@@ -50,7 +65,10 @@ export async function openScreen<T>(
 		// `closed` rejects only when a slow terminal made the close run late. Restoration was still attempted.
 		finishing ??= renderer.closed
 			.catch(() => {})
-			.then(() => resolveClosed(result()));
+			.then(() => {
+				autowrap(true);
+				resolveClosed(result());
+			});
 		return finishing;
 	};
 	renderer.on("destroy", () => void finish());
@@ -61,8 +79,14 @@ export async function openScreen<T>(
 			renderer.destroy(); // idempotent
 			return finish();
 		},
-		suspend: () => renderer.suspend(),
-		resume: () => renderer.resume(),
+		suspend: async () => {
+			await renderer.suspend();
+			autowrap(true);
+		},
+		resume: async () => {
+			await renderer.resume();
+			autowrap(false);
+		},
 	};
 	return { handle, renderer };
 }

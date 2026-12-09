@@ -142,3 +142,63 @@ jobs:
           prerelease=""
           case "$TAG" in *-*) prerelease="--prerelease" ;; esac
           gh release create "$TAG" release/* --title "pk $TAG" --notes-file notes.md --verify-tag $prerelease
+
+  # Updates the Homebrew tap (pawanannepu/homebrew-tap, Formula/pk.rb) so that
+  # `brew install pawanannepu/tap/pk` and `brew upgrade pk` get this release.
+  # Needs the HOMEBREW_TAP_TOKEN secret: a fine grained token with contents: write on the tap
+  # repository only. Without it the job says so in the log and changes nothing.
+  homebrew:
+    needs: publish
+    if: ${{ !contains(github.ref_name, '-') }}
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: read
+    steps:
+      - name: Check for the tap token
+        id: token
+        env:
+          HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+        run: |
+          if [ -z "$HOMEBREW_TAP_TOKEN" ]; then
+            echo "::notice::HOMEBREW_TAP_TOKEN is not set: the Homebrew tap was not updated."
+            echo "set=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "set=true" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.token.outputs.set == 'true'
+        uses: actions/checkout@v7
+      - if: steps.token.outputs.set == 'true'
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+      - name: Write the formula from the published checksums
+        if: steps.token.outputs.set == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          PK_RELEASE_REPO: ${{ github.repository }}
+        run: |
+          gh release download "$TAG" --repo "$PK_RELEASE_REPO" --pattern SHA256SUMS --dir "$RUNNER_TEMP"
+          bun run scripts/release.ts homebrew "$TAG" "$RUNNER_TEMP/SHA256SUMS" > "$RUNNER_TEMP/pk.rb"
+          cat "$RUNNER_TEMP/pk.rb"
+      - name: Push the formula to the tap
+        if: steps.token.outputs.set == 'true'
+        env:
+          HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+          TAG: ${{ github.ref_name }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          tap="$RUNNER_TEMP/tap"
+          git clone --depth 1 "https://x-access-token:${HOMEBREW_TAP_TOKEN}@github.com/${OWNER}/homebrew-tap.git" "$tap"
+          mkdir -p "$tap/Formula"
+          cp "$RUNNER_TEMP/pk.rb" "$tap/Formula/pk.rb"
+          cd "$tap"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Formula/pk.rb
+          if git diff --cached --quiet; then
+            echo "The formula is already up to date."
+            exit 0
+          fi
+          git commit -m "pk $TAG"
+          git push origin HEAD

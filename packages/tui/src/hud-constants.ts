@@ -19,9 +19,6 @@ export const DIFF_MAX_LINES = 40;
 /** The permission panel shows at most this many visual rows of the call's JSON input. */
 export const PERMISSION_JSON_ROWS = 6;
 
-/** The hero globe stops turning this long after start. */
-export const HERO_RUN_MS = 60_000;
-
 /** Selections longer than this are not sent to the clipboard. */
 export const COPY_MAX_CHARS = 100_000;
 
@@ -33,6 +30,3 @@ export const SPINNER_INTERVAL_MS = 100;
 
 /** The waiting lamp blinks at 1 Hz: it swaps colors this often. */
 export const LAMP_BLINK_MS = 1_000;
-
-/** The hero globe turns at 8 frames per second. */
-export const GLOBE_FRAME_MS = 125;

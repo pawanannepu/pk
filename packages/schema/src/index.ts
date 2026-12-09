@@ -26,12 +26,14 @@ export {
 	UserContentBlock,
 	UserMessage,
 } from "./conversation.ts";
-/** Cost breakdowns per model (spec 0021). */
+/** Cost breakdowns per model, and the token and dollar formatting shared by `tui` and `cli` (spec 0021). */
 export {
 	type CostBreakdown,
 	type CostCall,
 	type CostRow,
 	costBreakdown,
+	formatMicroUsd,
+	formatTokens,
 } from "./cost.ts";
 export { FileTouch, ToolDisplayDetails } from "./display.ts";
 export {
@@ -39,6 +41,7 @@ export {
 	type AgentEventOf,
 	type AgentEventType,
 	AskReason,
+	AUTO_BLOCKED_TEXT,
 	classifyResultText,
 	DENIED_TEXT,
 	DENY_RULE_TEXT,
@@ -46,6 +49,7 @@ export {
 	PermissionAnswer,
 	PLAN_BLOCKED_TEXT,
 	type ResultOutcome,
+	SubagentRef,
 	TodoItem,
 	TurnEndReason,
 	TurnError,
@@ -64,16 +68,31 @@ export {
 	headlessResultJsonSchema,
 } from "./headless.ts";
 export { jsonSchemaOf, toolInputJsonSchema } from "./json-schema.ts";
+/** Live model lists from each provider's `/models` endpoint, and their disk cache. */
+export {
+	LiveModel,
+	listBodyItems,
+	liveModel,
+	liveModelsOf,
+	ModelListCache,
+	NOT_CHAT_MODEL,
+	NumericValue,
+	positiveCount,
+} from "./live-model.ts";
 /** OAuth token shapes for subscription sign in (spec 0029). */
 export { OAuthTokenResponse, StoredTokens } from "./oauth.ts";
 export {
 	AgentId,
 	ApiStyle,
 	CallId,
+	EFFORT_LEVELS,
+	EffortLevel,
+	EffortSupport,
 	formatModelRef,
 	ID_SCHEMAS,
 	type IdPrefix,
 	type IdTypes,
+	isNoModel,
 	JsonObject,
 	JsonValue,
 	MAIN_AGENT_ID,
@@ -82,6 +101,8 @@ export {
 	ModelRefInput,
 	ModelRole,
 	type NewId,
+	NO_MODEL,
+	NO_MODEL_LABEL,
 	PROVIDER_ID_PATTERN,
 	ProviderId,
 	RequestId,

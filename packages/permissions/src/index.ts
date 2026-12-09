@@ -1,14 +1,23 @@
 /**
  * @pk/permissions: Permission modes, allow and deny rules, the always ask list, and a pure decision function.
  *
- * #7 (spec 0006) ships the four modes: `decide` is one table over the tool's kind, the mode and the
- * session allows, and `resolveStartMode` picks the mode pk starts in. Rules arrive with #10.
+ * The modes (spec 0006, spec 0043): Manual (`normal`), Accept edits, Plan, Auto and skip all. `decide`
+ * is one table over the tool's kind, the mode, the rules and the session allows, and
+ * `resolveStartMode` picks the mode pk starts in.
  */
 
 /** The built in always ask check for one command part (spec 0009 AC-5). */
 export { isDestructive } from "./always-ask.ts";
 /** Shell command splitting for rule matching (spec 0009 AC-3). */
 export { type SplitCommand, splitCommand, wordsOf } from "./command.ts";
+/** Read-only and project file commands, protected paths, and broad allow rules (spec 0043). */
+export {
+	isBroadAllowRule,
+	isProjectFileCommand,
+	isProjectRelativePath,
+	isProtectedPath,
+	isReadOnlyCommand,
+} from "./command-kinds.ts";
 /** The pure decision the loop calls before every tool run, and its request, state and result types. */
 export {
 	type AskReason,

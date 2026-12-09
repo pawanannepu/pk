@@ -15,6 +15,8 @@ export {
 export { Chunk } from "./chunk.ts";
 /** HTTP status mapping and error building, per spec 0030 AC-4. */
 export { codeForStatus, type ErrorContext, httpError } from "./errors.ts";
+/** The `models.list` parser. */
+export { parseGeminiModels } from "./models.ts";
 /** Builds the request body from a pk `ModelRequest` (pure). */
 export {
 	type GeminiContent,

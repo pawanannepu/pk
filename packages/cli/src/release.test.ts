@@ -1,5 +1,9 @@
 import { expect, test } from "bun:test";
-import { PK_RELEASE_REPO, releaseAssetName } from "./release.ts";
+import {
+	isHomebrewInstall,
+	PK_RELEASE_REPO,
+	releaseAssetName,
+} from "./release.ts";
 
 test("asset names for the four targets, and none for others", () => {
 	expect(releaseAssetName("darwin", "arm64")).toBe("pk-darwin-arm64");
@@ -12,4 +16,18 @@ test("asset names for the four targets, and none for others", () => {
 
 test("the repository slug is owner/name", () => {
 	expect(PK_RELEASE_REPO).toMatch(/^[^/\s]+\/[^/\s]+$/);
+});
+
+test("the slug is the public repository, not the placeholder", () => {
+	expect(PK_RELEASE_REPO).toBe("pawanannepu/pk");
+});
+
+test("a Homebrew install is a binary under Cellar/pk/, on macOS or Linux", () => {
+	expect(isHomebrewInstall("/opt/homebrew/Cellar/pk/1.0.0/bin/pk")).toBe(true);
+	expect(isHomebrewInstall("/usr/local/Cellar/pk/1.0.0/bin/pk")).toBe(true);
+	expect(
+		isHomebrewInstall("/home/linuxbrew/.linuxbrew/Cellar/pk/1.0.0/bin/pk"),
+	).toBe(true);
+	expect(isHomebrewInstall("/Users/me/.local/bin/pk")).toBe(false);
+	expect(isHomebrewInstall("/opt/homebrew/Cellar/pkg/1.0/bin/pk")).toBe(false);
 });

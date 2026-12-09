@@ -58,6 +58,20 @@ export const PALETTE = {
 	amber: { hex: "#F2A93B", bg: false, ansi16: 3, attrNone: "bold" },
 	green: { hex: "#4CC38A", bg: false, ansi16: 2 },
 	red: { hex: "#E5534B", bg: false, ansi16: 1, attrNone: "bold" },
+	violet: { hex: "#B48CFF", bg: false, ansi16: 5 },
+	// Decoration accents with no meaning of their own: they make the chat lively, never signal state.
+	accent: { hex: "#5EC4E8", bg: false, ansi16: 6 },
+	accentAlt: { hex: "#F38BA8", bg: false, ansi16: 13 },
+	// The brand: the pk badge in a muted red gray, and the hero icon's colors.
+	brand: { hex: "#B48282", bg: false, ansi16: 1, attr16: "dim" },
+	iconKnob: { hex: "#FF8A7A", bg: false, ansi16: 9 },
+	iconLight: { hex: "#FF5A4A", bg: false, ansi16: 9 },
+	iconBody: { hex: "#E8302A", bg: false, ansi16: 1 },
+	iconShade: { hex: "#A81C18", bg: false, ansi16: 1 },
+	iconBase: { hex: "#7A1210", bg: false, ansi16: 1 },
+	iconTip: { hex: "#815413", bg: false, ansi16: 3 },
+	iconScreen: { hex: "#1A0908", bg: false, ansi16: 0 },
+	iconPrompt: { hex: "#FFE3DE", bg: false, ansi16: 15 },
 	addBg: { hex: "#0E2A1C", bg: true, ansi16: "drop" },
 	removeBg: { hex: "#2D1214", bg: true, ansi16: "drop" },
 	selectionBg: {
@@ -73,7 +87,17 @@ export const PALETTE = {
 export type Token = keyof typeof PALETTE;
 
 /** Tokens used only for decoration (rules, ticks, separators). No text primitive accepts them (AC-2). */
-export type DecorToken = "line" | "textFaint";
+export type DecorToken =
+	| "line"
+	| "textFaint"
+	| "iconKnob"
+	| "iconLight"
+	| "iconBody"
+	| "iconShade"
+	| "iconBase"
+	| "iconTip"
+	| "iconScreen"
+	| "iconPrompt";
 
 /** Tokens a text primitive may draw words in. */
 export type TextToken = Exclude<
@@ -217,6 +241,18 @@ export function resolveTheme(
 		amber: r("amber"),
 		green: r("green"),
 		red: r("red"),
+		violet: r("violet"),
+		accent: r("accent"),
+		accentAlt: r("accentAlt"),
+		brand: r("brand"),
+		iconKnob: r("iconKnob"),
+		iconLight: r("iconLight"),
+		iconBody: r("iconBody"),
+		iconShade: r("iconShade"),
+		iconBase: r("iconBase"),
+		iconTip: r("iconTip"),
+		iconScreen: r("iconScreen"),
+		iconPrompt: r("iconPrompt"),
 		addBg: r("addBg"),
 		removeBg: r("removeBg"),
 		selectionBg: r("selectionBg"),

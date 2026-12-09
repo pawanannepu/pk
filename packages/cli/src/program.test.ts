@@ -67,12 +67,6 @@ describe("pk cli", () => {
 		);
 	});
 
-	test("bare pk with no model set exits 1 naming the settings file (spec 0005 AC-16)", async () => {
-		const c = capture(true);
-		expect(await main(argv(), c.io)).toBe(EXIT.failure);
-		expect(c.err()).toStartWith("pk: No model set.");
-	});
-
 	test("bare pk refuses without a terminal, with a pk -p hint (spec 0003 AC-20)", async () => {
 		const cases = [
 			capture(false),
@@ -209,7 +203,7 @@ describe("permission mode flags (spec 0006 AC-7)", () => {
 			const c = capture(true);
 			expect(await main(argv("--mode", bad), c.io)).toBe(EXIT.usage);
 			expect(c.err()).toContain(
-				"Allowed choices are normal, accept_edits, plan",
+				"Allowed choices are manual, normal, accept_edits, plan, auto",
 			);
 		}
 	});
@@ -228,6 +222,18 @@ describe("permission mode flags (spec 0006 AC-7)", () => {
 		const c = capture(false);
 		expect(await main(argv("--model", "nonsense"), c.io)).toBe(EXIT.usage);
 		expect(c.err()).toStartWith("pk: --model: ");
+	});
+
+	test("--effort outside the levels is a usage error naming them (spec 0045 AC-13)", async () => {
+		for (const extra of [[], ["-p", "hi"]]) {
+			const c = capture(false);
+			expect(await main(argv("--effort", "huge", ...extra), c.io)).toBe(
+				EXIT.usage,
+			);
+			expect(c.err()).toBe(
+				"pk: --effort must be one of low, medium, high, xhigh, max.\n",
+			);
+		}
 	});
 
 	test("--mode with the skip flag exits 2 first, with or without a terminal", async () => {

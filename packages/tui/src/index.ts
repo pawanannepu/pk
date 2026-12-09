@@ -29,14 +29,22 @@ export {
 	createScriptedSession,
 	type ScriptedSessionOptions,
 } from "./demo/scripted-session.ts";
+/** The `/effort` bar's input and result (spec 0045), for the command `cli` contributes. */
+export type {
+	EffortBarInput,
+	EffortBarResult,
+	EffortBarSupport,
+} from "./effort-bar.ts";
 /** Token and dollar formatting shared with `cli` commands (spec 0021): `12.4k`, `$0.0123`. */
 export { formatMicroUsd, formatTokens } from "./format.ts";
 /** The screen's lifecycle handle, shared by `startTui` and the smoke screen. */
 export type { TuiHandle } from "./screen.ts";
 /** The session port and the options `startTui` takes. */
 export {
+	type ChatSummary,
 	systemClock,
 	type TimerHandle,
+	type TuiChats,
 	type TuiClock,
 	type TuiEnv,
 	type TuiExit,
@@ -44,6 +52,8 @@ export {
 	type TuiOptions,
 	type TuiSession,
 	type TuiUiSettings,
+	type TuiWorkspace,
+	type WorkspaceEntry,
 } from "./session.ts";
 /** Starts the full screen UI. */
 export { startTui } from "./shell.tsx";

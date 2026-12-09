@@ -14,24 +14,36 @@ Tokens are named by role, never by hue, so a later theme can change values witho
 |---|---|---|---|---|
 | `canvas` | `#07080A` | default bg | none | Screen background (unless `ui.background` is `"terminal"`) |
 | `surface` | `#0D0F12` | default bg | none | Input and permission panel fill, one step above the canvas |
-| `line` | `#3D424A` | default fg + dim | dim | Rules, rail separators, globe graticule (decoration only) |
-| `bracket` | `#A9AEB6` | 7 | none | Frame corners, the `┃` bar on your message, globe outline, neutral `■` markers |
+| `line` | `#3D424A` | default fg + dim | dim | Rules, rail separators, the hero's stars (decoration only) |
+| `bracket` | `#A9AEB6` | 7 | none | Frame corners, neutral `■` markers |
 | `text` | `#E4E6EA` | default fg | none | Body text, values |
-| `title` | `#E4E6EA` | default fg + bold | bold | Panel titles, the wordmark, tool names, your prompt |
-| `textDim` | `#8C919A` | default fg + dim | dim | Subtitles, targets, metadata, hints, empty states, globe land |
+| `title` | `#E4E6EA` | default fg + bold | bold | Panel titles, the header's `pk`, tool names, your prompt |
+| `textDim` | `#8C919A` | default fg + dim | dim | Subtitles, targets, metadata, hints, empty states, the faint edge of the hero's halo |
 | `textFaint` | `#565B63` | default fg + dim | dim | Decoration only (header ticks); never for words |
 | `amber` | `#F2A93B` | 3 | bold | Running, waiting on you, warnings, `accept_edits` |
 | `green` | `#4CC38A` | 2 | none | Done, added lines |
 | `red` | `#E5534B` | 1 | bold | Failed, errors, removed lines, `skip_all` |
+| `violet` | `#B48CFF` | 5 | none | Subagents: the lane down a running task's block and its label |
+| `accent` | `#5EC4E8` | 6 | none | Decoration with no meaning: your prompt's bar and `›`, reply headings and links, the turn summary's duration, half of each busy line quote |
+| `accentAlt` | `#F38BA8` | 13 | none | Decoration with no meaning: reply list bullets, the turn summary's cost, the other half of each busy line quote |
+| `brand` | `#B48282` | 1 + dim | none | The pk badge, a muted red gray |
+| `iconKnob` | `#FF8A7A` | 9 | none | Decoration only: the hero icon's knob |
+| `iconLight` | `#FF5A4A` | 9 | none | Decoration only: the hero icon's lit top left |
+| `iconBody` | `#E8302A` | 1 | none | Decoration only: the hero icon's body |
+| `iconShade` | `#A81C18` | 1 | none | Decoration only: the hero icon's shaded right and bottom |
+| `iconBase` | `#7A1210` | 1 | none | Decoration only: the hero icon's base |
+| `iconTip` | `#815413` | 3 | none | Decoration only: the hero icon's amber tip |
+| `iconScreen` | `#1A0908` | 0 | none | Decoration only: the hero icon's dark screen |
+| `iconPrompt` | `#FFE3DE` | 15 | none | Decoration only: the hero icon's `>` prompt and blinking `_` cursor |
 | `addBg` | `#0E2A1C` | none | none | Added diff rows (dropped in `16` and `none`) |
 | `removeBg` | `#2D1214` | none | none | Removed diff rows (dropped in `16` and `none`) |
 | `selectionBg` | `#2B3340` | inverse | inverse | Mouse selection |
 
-Contrast against `canvas` (WCAG): `text` is at least 7:1; `textDim`, `amber`, `green` and `red` are at least 4.5:1; `bracket` is at least 3:1, the level for graphics that are not text. `textFaint` and `line` are for decoration only, and the `Words` primitive does not accept them.
+Contrast against `canvas` (WCAG): `text` is at least 7:1; `textDim`, `amber`, `green`, `red`, `accent` and `accentAlt` are at least 4.5:1; `bracket` is at least 3:1, the level for graphics that are not text. `brand` is at least 4.5:1. `textFaint`, `line` and the `icon*` tokens are for decoration only, and the `Words` primitive does not accept them.
 
 Rules you can rely on:
 
-- One meaning per signal color, everywhere.
+- One meaning per signal color, everywhere. `accent` and `accentAlt` are not signals: they only decorate, so nothing reads state from them.
 - No meaning lives only in color. Every colored state also has a glyph or a word.
 - Bold marks titles and your prompt. Dim marks secondary text.
 
@@ -63,13 +75,21 @@ Code never writes a raw glyph. It asks the active set by name, and a test scans 
 | `reasoning` | `∿` | `~` |
 | `newBelow` | `↓` | `v` |
 | `ellipsis` | `…` | `...` |
+| `branch` | `↳` | `` `- `` |
+| `tokensOut` | `↓` | `v` |
+| `dash` | `—` | `--` |
 | `taskOpen` | `☐` | `[ ]` |
 | `taskDone` | `☑` | `[x]` |
 | `secretDot` | `•` | `*` |
 | `gaugeFull` `gaugeEmpty` | `▓` `░` | `#` `.` |
 | `spark` (8 levels) | `▁▂▃▄▅▆▇█` | ` .:-=+*#` |
 | `spinner` (frames) | `⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏` | `\|/-\` |
-| `wordmark` | `◢◣` | `/\` |
+| `treeOpen` | `▾` | `v` |
+| `treeClosed` | `▸` | `>` |
+| `plus` | `✚` | `+` |
+| `lane` | `┃` | `\|` |
+| `arrowLeft` | `←` | `left` |
+| `arrowRight` | `→` | `right` |
 
 pk uses the ASCII column when you set `ui.ascii: true`, or when the first non empty of `LC_ALL`, `LC_CTYPE`, `LANG` does not name UTF-8 (all three empty counts as not UTF-8).
 
@@ -122,7 +142,7 @@ Build frames with the `Panel` primitive (`TitleRule` and `BottomRule` underneath
 
 ## Header
 
-Left: `◢◣ PK` in bold, then `terminal coding agent` dim. Middle: the project folder (your home folder shown as `~`), then ` · <branch>` once #16 provides it. Right:
+Left: `pk` in bold, then `terminal coding agent` dim. Middle: the project folder (your home folder shown as `~`), then ` · <branch>` once #16 provides it. Right:
 
 - The status lamp: `◉` and a word. `ready` in `textDim` when idle, `working` in `text` while a turn runs, and `waiting` while a permission request is open, swapping between `amber` and `textDim` once a second.
 - An amber `▲ n` warning count when n is above 0. It counts the whole session and never resets.
@@ -161,12 +181,13 @@ When a rail is too short, whole panels drop from the bottom up (FILES, then PLAN
 
 ## Hero
 
-Until your first message, the center shows the hero: a Braille globe (28 columns by 14 rows) tilted 23.4°, the wordmark, and three dim tips (`type a prompt and press enter`, `ctrl+b hides the side rails`, `hold shift (option on macOS) to select text natively`).
+Until your first message, the center shows the hero: pk's icon (28 columns by 16 rows, `packages/tui/src/icon.ts`; it replaced the black hole of [spec 0041](specs/0041-black-hole-hero.md)), the pk badge, and three dim tips (`type a prompt and press enter`, `ctrl+b hides the side rails`, `hold shift (option on macOS) to select text natively`).
 
-- Land is drawn in `textDim`, the outline in `bracket`, and the graticule (a line every 30°) in `line`. Where layers share a Braille cell, outline beats land and land beats graticule. In `none` mode the graticule is not drawn.
-- The land comes from a committed 72 by 36 mask (one cell per 5°), derived once from public domain Natural Earth data.
-- The globe turns at 8 frames per second, 3° per frame, and stops 60 seconds after start. The hero is gone as soon as you submit a prompt or a message arrives. Notices that come before that (a start warning, the red skip all line) show under it, above the input.
-- When the transcript region is under 24 rows or 40 columns, the hero is the ASCIIFont `tiny` rendering of `PK` with the tips. In ASCII mode it is a four line ASCII art `PK` instead, since every ASCIIFont uses block glyphs.
+- The icon is a little red terminal: a pink knob on top (`iconKnob`), a red body lit at the top left (`iconLight`, `iconBody`) and shaded at the right and bottom (`iconShade`, `iconBase`), an amber tip (`iconTip`), and a dark screen (`iconScreen`) showing a white `>` prompt and `_` cursor (`iconPrompt`).
+- It is pixel art, 14 by 16 square pixels, each drawn as two blank cells painted in the pixel's color: all cell backgrounds, never a block glyph, since terminals leave thin gaps above and below block glyphs. With colors off (`NO_COLOR`) the hero is only the badge.
+- The cursor blinks every 500 ms on one timer, aligned to the blink, for as long as the hero shows. The hero is gone as soon as you submit a prompt or a message arrives. Notices that come before that (a start warning, the red skip all line) show under it, above the input.
+- The pk badge is a bold `pk` in a small rounded ring (`╭────╮`), 6 columns by 3 rows, in `brand` (a muted red gray), under the icon (`packages/tui/src/logo.ts`; it replaced the block logo of [spec 0044](specs/0044-pk-logo.md)).
+- When the transcript region is under 25 rows or 48 columns, the hero is only the badge with the tips. In ASCII mode it is a six line ASCII art `pk` instead, since the badge uses box drawing glyphs.
 
 ## Transcript items
 
@@ -193,7 +214,7 @@ Until your first message, the center shows the hero: a Braille globe (28 columns
 
 A blank row separates turns. Tool lines, notices and reply text sit 2 columns in. Items appear in the order things happened: text after a tool line is a new reply segment below it.
 
-- **Your message**: a `┃` bar in `bracket` down its left edge and a bold `›`.
+- **Your message** ([spec 0040](specs/0040-subagent-asks-parallel-busy-line.md)): a tinted `surface` block with an `accent` `┃` bar down its left edge and an `accent` `›`, with a blank row above and below.
 - **Reply**: plain wrapped text (markdown arrives with #14). One assistant message can make several reply or reasoning segments: a segment ends when any other item is added after it.
 - **Reasoning**: folds to one dim line, `∿ thinking` with a spinner while it streams, then `∿ thought for Ns`.
 - **Tool call**: one line with a status glyph, the tool name in bold, the target dimmed and truncated in the middle, and on the right the result size and duration, or the elapsed time while running. Pending is `◇` dim, running a spinner in amber, done `◆` green, failed `✖` red with the first line of the error in place of the size. A call you denied, a call blocked by plan mode and a call not run after a plain deny show their state word dim on the right (`denied`, `blocked`, `not run`), matched by `classifyResultText`. A call still running when the turn ends is marked failed with `interrupted`.
@@ -238,7 +259,7 @@ The shell takes these keys before the input: Ctrl+C, Ctrl+Z, Ctrl+B and F2, PgUp
 
 ## Motion
 
-Motion is a signal, never decoration that runs forever. Only three things move: a spinner (10 frames per second) on whatever is running, the amber lamp blinking once a second while pk waits on you, and the hero globe until it stops. One shared interval drives every spinner on screen. When no turn runs, no request is open and the hero has stopped, no timer is pending at all.
+Motion is a signal, never decoration that runs forever. Only three things move: a spinner (10 frames per second) on whatever is running, the amber lamp blinking once a second while pk waits on you, and the hero icon's cursor blinking while it shows. One shared interval drives every spinner on screen. When no turn runs, no request is open and the hero is gone, no timer is pending at all.
 
 ## Plain output rules
 

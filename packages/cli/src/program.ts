@@ -1,6 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, realpathSync } from "node:fs";
-import { readdir, readFile, stat } from "node:fs/promises";
+import { open, readdir, readFile, stat, unlink } from "node:fs/promises";
 import { homedir, release } from "node:os";
 import { join } from "node:path";
 import { type AgentSession, localDate } from "@pk/agent";
@@ -26,13 +26,21 @@ import {
 } from "@pk/headless";
 import type { McpServers } from "@pk/mcp";
 import { resolveStartMode } from "@pk/permissions";
-import { type Hooks, ModelRefInput, type Settings } from "@pk/schema";
+import { resolveApiKey } from "@pk/provider";
+import {
+	EFFORT_LEVELS,
+	EffortLevel,
+	type Hooks,
+	ModelRefInput,
+	type Settings,
+} from "@pk/schema";
 import type { TuiEnv, TuiHandle, TuiUiSettings } from "@pk/tui";
 import { Command, CommanderError, Option } from "commander";
 import { keyEnvNames, scrubEnv } from "./command-env.ts";
 import { initCommand } from "./commands.ts";
 import { costCommand } from "./cost.ts";
 import { loadCustomCommands, nodeReadCommandDir } from "./custom-commands.ts";
+import { effortCommand } from "./effort-command.ts";
 import { UsageError } from "./errors.ts";
 import { EXIT } from "./exit-codes.ts";
 import { printPlan } from "./headless-run.ts";
@@ -52,7 +60,9 @@ import {
 import { createKeyCache, createKeyStore } from "./keychain.ts";
 import { loginCommands, runLogin, runLogout } from "./login.ts";
 import { mcpCommand, setupMcp } from "./mcp-setup.ts";
+import { createMemoryStore } from "./memory-store.ts";
 import { modelCommand } from "./model-command.ts";
+import { createModelDirectory } from "./model-directory.ts";
 import {
 	cleanupNativeHome,
 	ensureNativeHome,
@@ -84,8 +94,10 @@ import {
 	type SessionFiles,
 	type SessionSummary,
 } from "./session-store.ts";
+import { setupCommand, setupNotice, startupSetupCommand } from "./setup.ts";
 import { interactiveRefusal } from "./terminal-check.ts";
 import { type RunCommand, readTmuxPassthrough } from "./tmux-check.ts";
+import { createChats, createWorkspace } from "./tui-ports.ts";
 import {
 	runUpdate,
 	startupUpdateNotice,
@@ -259,10 +271,12 @@ export async function main(
 			// spec 0035: MCP servers' tools; start failures go to stderr.
 			const mcp = await mcpFor(settings, projectRoot, io.env, logger);
 			for (const text of mcp?.warnings ?? []) io.stderr.write(`pk: ${text}\n`);
+			// spec 0043 AC-5: headless starts in Manual unless a flag or setting says otherwise.
 			const startMode = resolveStartMode({
-				flagMode: flags.mode,
+				flagMode: startFlagMode(flags.mode),
 				skipFlag: flags.dangerouslySkipPermissions === true,
 				settingsMode: settings.permissions?.mode,
+				defaultMode: "normal",
 			});
 			const context = await gatherContext({
 				configDir: paths().config,
@@ -309,6 +323,7 @@ export async function main(
 				userSettingsPath: userSettingsPath(),
 				logger,
 				startMode,
+				...effortInput(flags),
 			});
 			for (const text of await hookSetup.sessionStart()) {
 				logger.warn("hook warning", { text });
@@ -381,6 +396,11 @@ export async function main(
 		)
 		// spec 0020 AC-8: the main model for this run, over settings, never saved.
 		.option("--model <provider/model>", "use this main model for this run")
+		// spec 0045 AC-13: the main model's effort for this run, never saved.
+		.option(
+			"--effort <level>",
+			`how hard the main model thinks this run: ${EFFORT_LEVELS.join(", ")}`,
+		)
 		// spec 0023 AC-7: continue the newest session, or resume one by id or from a list.
 		.option("-c, --continue", "continue the newest session of this project")
 		.option("--resume [id]", "resume a session by id, or pick one from a list")
@@ -433,6 +453,13 @@ export async function main(
 				exitCode = EXIT.usage;
 				return;
 			}
+			if (flags.effort !== undefined && flagEffort(flags) === undefined) {
+				io.stderr.write(
+					`pk: --effort must be one of ${EFFORT_LEVELS.join(", ")}.\n`,
+				);
+				exitCode = EXIT.usage;
+				return;
+			}
 			// spec 0025: headless mode needs no terminal and never loads @pk/tui.
 			if (flags.print !== undefined) {
 				exitCode = await printMode(flags);
@@ -472,10 +499,12 @@ export async function main(
 				});
 				// spec 0035: MCP servers connect before the screen opens.
 				mcp = await mcpFor(settings, projectRoot, io.env, log);
+				// spec 0043 AC-5: the full screen starts in Auto unless a flag or setting says otherwise.
 				const startMode = resolveStartMode({
-					flagMode: flags.mode,
+					flagMode: startFlagMode(flags.mode),
 					skipFlag: flags.dangerouslySkipPermissions === true,
 					settingsMode: settings.permissions?.mode,
+					defaultMode: "auto",
 				});
 				// spec 0015: instruction files and the environment snapshot, gathered once.
 				const cwd = realpathSync(process.cwd());
@@ -496,6 +525,56 @@ export async function main(
 				});
 				const keyStore = createKeyStore(process.platform, runTool);
 				const keys = createKeyCache(keyStore);
+				// The live model directory: real model lists and prices from each provider's API.
+				const allProviders = { ...BUILTIN_PROVIDERS, ...settings.providers };
+				const keyFor = (provider: string): string | undefined => {
+					const source = allProviders[provider]?.apiKey;
+					if (source === undefined) return undefined;
+					try {
+						return resolveApiKey(
+							source,
+							(name) => io.env[name],
+							provider,
+							keys.lookup,
+						);
+					} catch {
+						return undefined;
+					}
+				};
+				const directory = createModelDirectory({
+					settings,
+					providers: allProviders,
+					keyFor,
+					fetch: (url, init) => fetch(url, init),
+					cacheDir: join(paths().cache, "models"),
+					read: readIfExists,
+					write: (path, text) => atomicWriteFile(path, text),
+					now: Date.now,
+				});
+				// Long term memory: notes for this project and for every project of yours.
+				const memoryStore = createMemoryStore({
+					projectDir: join(paths().state, "memory", projectKey(projectRoot)),
+					userDir: join(paths().config, "memory"),
+					files: {
+						list: (dir) => readdir(dir).catch(() => []),
+						read: readIfExists,
+						write: (path, text) => atomicWriteFile(path, text),
+						remove: (path) =>
+							unlink(path).then(
+								() => true,
+								() => false,
+							),
+					},
+					now: () => new Date(),
+				});
+				const memoryNotes = await memoryStore.list().catch(() => []);
+				await directory.warm(
+					Object.keys(allProviders).filter((id) =>
+						allProviders[id]?.apiKey === undefined
+							? id === settings.model?.main?.provider
+							: keyFor(id) !== undefined,
+					),
+				);
 				// spec 0023 AC-3, AC-9: sessions and cost records are saved as they happen.
 				const sessionsDir = join(
 					paths().state,
@@ -527,8 +606,19 @@ export async function main(
 					userSettingsPath: userSettingsPath(),
 					logger: log,
 					startMode,
+					allowSetup: true,
+					...effortInput(flags),
+					infoFor: (ref) => directory.infoFor(ref),
+					memory: { store: memoryStore, notes: memoryNotes },
 				});
 				const live = prepared.session;
+				// spec 0042 AC-2: first run (or a missing key) greets and opens setup on the screen.
+				if (prepared.setup !== undefined) {
+					live.notify(
+						"info",
+						setupNotice(prepared.setup, prepared.waiting ?? prepared.model),
+					);
+				}
 				session = live;
 				hookWarn = (text) => live.notify("warning", text);
 				// spec 0039 AC-1: the update notice comes from the cache; the refresh runs behind.
@@ -547,6 +637,7 @@ export async function main(
 						now: Date.now,
 						current: pkVersion(),
 						repo: PK_RELEASE_REPO,
+						execPath: process.execPath,
 					}).then(
 						(text) => {
 							if (text !== undefined) live.notify("info", text);
@@ -605,9 +696,45 @@ export async function main(
 				});
 				return tui.startTui({
 					history,
+					workspace: createWorkspace({
+						root: projectRoot,
+						readdir: (path) => readdir(path, { withFileTypes: true }),
+						readHead: async (path, max) => {
+							const handle = await open(path, "r");
+							try {
+								const buffer = new Uint8Array(max);
+								const { bytesRead } = await handle.read(buffer, 0, max, 0);
+								return buffer.subarray(0, bytesRead);
+							} finally {
+								await handle.close();
+							}
+						},
+					}),
+					...(writer === undefined
+						? {}
+						: {
+								chats: createChats({
+									dir: sessionsDir,
+									files: sessionFiles,
+									writer,
+									newId: prepared.newId,
+									session: live,
+									notify: (notice) => live.notify(notice.level, notice.text),
+								}),
+							}),
+					priceOf: (ref) => directory.infoFor(ref).prices,
 					commands: [
 						initCommand(() => existsSync(join(projectRoot, "PK.md"))),
-						...loginCommands({ settings, store: keyStore, cache: keys }),
+						...loginCommands({
+							settings,
+							store: keyStore,
+							cache: keys,
+							getEnv: (name) => io.env[name],
+							subscriptions: SUBSCRIPTION_PROVIDERS.map((p) => p.id),
+							...(prepared.waiting === undefined
+								? {}
+								: { waiting: prepared.waiting }),
+						}),
 						costCommand({
 							dir: costsDir,
 							project: projectRoot,
@@ -625,7 +752,8 @@ export async function main(
 										session: live,
 									}),
 								]),
-						modelCommand(
+						// spec 0020 and spec 0045: /model and /effort save to the same file.
+						...((deps) => [modelCommand(deps), effortCommand(deps)])(
 							modelCommandDeps({
 								settings,
 								projectRoot,
@@ -633,8 +761,23 @@ export async function main(
 								userSettingsPath: userSettingsPath(),
 								getEnv: (name) => io.env[name],
 								read: readIfExists,
+								keys: keys.lookup,
+								directory,
 							}),
 						),
+						setupCommand({
+							settings,
+							store: keyStore,
+							cache: keys,
+							getEnv: (name) => io.env[name],
+							userSettingsPath: userSettingsPath(),
+							files: {
+								read: readIfExists,
+								write: (path, text) => atomicWriteFile(path, text),
+							},
+							infoFor: (ref) => directory.infoFor(ref),
+							directory,
+						}),
 						hookSetup.command,
 						mcpCommand(mcp),
 						imageCommand({
@@ -650,7 +793,14 @@ export async function main(
 						...custom.commands,
 					],
 					session: live,
-					...(flags.resume === true ? { startCommand: "/resume" } : {}),
+					...startCommandOption(
+						flags.resume === true
+							? "/resume"
+							: startupSetupCommand(
+									prepared.setup,
+									prepared.waiting ?? prepared.model,
+								),
+					),
 					info: {
 						version: pkVersion(),
 						projectRoot,
@@ -890,8 +1040,37 @@ export async function main(
 	}
 }
 
-/** The modes `--mode` accepts: every mode but `skip_all`, which only its own flag turns on. */
-const START_MODES = ["normal", "accept_edits", "plan"] as const;
+/**
+ * The modes `--mode` accepts (spec 0043 AC-5): every mode but `skip_all`, which only its own flag
+ * turns on. `manual` is the screen's name for `normal`.
+ */
+const START_MODES = [
+	"manual",
+	"normal",
+	"accept_edits",
+	"plan",
+	"auto",
+] as const;
+
+/** The start mode a `--mode` value names: `manual` is `normal`. Pure. */
+function startFlagMode(
+	mode: (typeof START_MODES)[number] | undefined,
+): "normal" | "accept_edits" | "plan" | "auto" | undefined {
+	return mode === "manual" ? "normal" : mode;
+}
+
+/** The `--effort` flag as a level, or `undefined` when absent or not a level (spec 0045 AC-13). */
+function flagEffort(flags: RootFlags): EffortLevel | undefined {
+	if (flags.effort === undefined) return undefined;
+	const parsed = EffortLevel.safeParse(flags.effort);
+	return parsed.success ? parsed.data : undefined;
+}
+
+/** The session setup field for `--effort`. */
+function effortInput(flags: RootFlags): { readonly effort?: EffortLevel } {
+	const effort = flagEffort(flags);
+	return effort === undefined ? {} : { effort };
+}
 
 /** The root command's flags. */
 interface RootFlags {
@@ -899,6 +1078,7 @@ interface RootFlags {
 	readonly mode?: (typeof START_MODES)[number];
 	readonly dangerouslySkipPermissions?: boolean;
 	readonly model?: string;
+	readonly effort?: string;
 	readonly print?: boolean | string;
 	readonly outputFormat?: string;
 	readonly maxTurns?: string;
@@ -1169,4 +1349,11 @@ async function readAllStdin(): Promise<string> {
 		);
 	}
 	return Buffer.concat(chunks).toString("utf8");
+}
+
+/** `startCommand` for the screen, left out when there is none. Pure. */
+function startCommandOption(command: string | undefined): {
+	readonly startCommand?: string;
+} {
+	return command === undefined ? {} : { startCommand: command };
 }
