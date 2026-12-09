@@ -173,11 +173,19 @@ content_length() {
 
 # ---- download and checks ------------------------------------------------------------------------
 
+# GitHub's download host answers on several addresses, and one that is unreachable from the user's
+# network would otherwise cost the full TCP timeout (75s on macOS) before the next one is tried.
+# With a connect timeout, curl and wget give up on a dead address in seconds and move to the next.
+CURL_OPTS="--connect-timeout 10 --retry 3 --retry-delay 1"
+WGET_OPTS="--connect-timeout=5 --tries=3"
+
 download() {
 	if command -v curl >/dev/null 2>&1; then
-		curl -fsL --retry 3 -o "$2" "$1"
+		# shellcheck disable=SC2086
+		curl -fsL $CURL_OPTS -o "$2" "$1"
 	elif command -v wget >/dev/null 2>&1; then
-		wget -q -O "$2" "$1"
+		# shellcheck disable=SC2086
+		wget -q $WGET_OPTS -O "$2" "$1"
 	else
 		die "curl or wget is needed to download pk."
 	fi
@@ -196,9 +204,11 @@ download_with_progress() {
 	dp_headers="$TMP_DIR/headers"
 	: >"$dp_headers"
 	if command -v curl >/dev/null 2>&1; then
-		curl -fsL --retry 3 -D "$dp_headers" -o "$2" "$1" &
+		# shellcheck disable=SC2086
+		curl -fsL $CURL_OPTS -D "$dp_headers" -o "$2" "$1" &
 	elif command -v wget >/dev/null 2>&1; then
-		wget -S --progress=dot:giga -O "$2" "$1" 2>"$dp_headers" &
+		# shellcheck disable=SC2086
+		wget -S $WGET_OPTS --progress=dot:giga -O "$2" "$1" 2>"$dp_headers" &
 	else
 		die "curl or wget is needed to download pk."
 	fi
@@ -280,13 +290,47 @@ describe_asset() {
 latest_tag() {
 	url="https://github.com/$REPO/releases/latest"
 	if command -v curl >/dev/null 2>&1; then
-		final=$(curl -fsSLI --retry 3 -o /dev/null -w '%{url_effective}' "$url" 2>/dev/null || true)
+		# shellcheck disable=SC2086
+		final=$(curl -fsSLI $CURL_OPTS -o /dev/null -w '%{url_effective}' "$url" 2>/dev/null || true)
 	else
-		final=$(wget -q -S --spider --max-redirect=5 "$url" 2>&1 | awk '/^  Location: / { loc = $2 } END { print loc }' | tr -d '\r')
+		# shellcheck disable=SC2086
+		final=$(wget -q -S $WGET_OPTS --spider --max-redirect=5 "$url" 2>&1 | awk '/^  Location: / { loc = $2 } END { print loc }' | tr -d '\r')
 	fi
 	case "$final" in
 	*/releases/tag/*) printf '%s' "${final##*/releases/tag/}" ;;
 	*) printf '' ;;
+	esac
+}
+
+# Whether tar here can unpack a .tar.xz (bsdtar, as on macOS, always can; GNU tar needs xz).
+can_unpack_xz() {
+	command -v tar >/dev/null 2>&1 || return 1
+	if tar --version 2>/dev/null | grep -qi bsdtar; then return 0; fi
+	command -v xz >/dev/null 2>&1
+}
+
+# The checksum SHA256SUMS lists for a file name, or nothing.
+sum_for() {
+	awk -v name="$1" '$2 == name || $2 == "*" name { print $1 }' "$TMP_DIR/SHA256SUMS"
+}
+
+# The smallest download for this machine: .tar.xz (about a quarter of the binary's size), then
+# .tar.gz (under half), then the bare binary, which every release has.
+pick_download() {
+	if [ -n "$(sum_for "$1.tar.xz")" ] && can_unpack_xz; then
+		printf '%s' "$1.tar.xz"
+	elif [ -n "$(sum_for "$1.tar.gz")" ] && command -v tar >/dev/null 2>&1; then
+		printf '%s' "$1.tar.gz"
+	else
+		printf '%s' "$1"
+	fi
+}
+
+# Unpacks the pk binary from archive $1 into folder $2.
+unpack() {
+	case "$1" in
+	*.tar.xz) tar -xJf "$1" -C "$2" pk ;;
+	*.tar.gz) tar -xzf "$1" -C "$2" pk ;;
 	esac
 }
 
@@ -363,24 +407,34 @@ main() {
 
 	with_spinner "Fetching checksums..." download "$base/SHA256SUMS" "$TMP_DIR/SHA256SUMS" ||
 		die "could not download SHA256SUMS for $VERSION. See https://github.com/$REPO/releases/tag/$VERSION"
-	expected=$(awk -v name="$asset" '$2 == name || $2 == "*" name { print $1 }' "$TMP_DIR/SHA256SUMS")
+	file=$(pick_download "$asset")
+	expected=$(sum_for "$file")
 	[ -n "$expected" ] || die "release $VERSION has no $asset. See https://github.com/$REPO/releases/tag/$VERSION"
 
-	if [ "$TTY" != 1 ]; then say "  Downloading $asset..."; fi
-	download_with_progress "$base/$asset" "$TMP_DIR/$asset" ||
-		die "the download of $asset failed. Check your connection and run the command again."
-	size=$(file_size "$TMP_DIR/$asset")
+	if [ "$TTY" != 1 ]; then say "  Downloading $file..."; fi
+	download_with_progress "$base/$file" "$TMP_DIR/$file" ||
+		die "the download of $file failed. Check your connection and run the command again."
+	size=$(file_size "$TMP_DIR/$file")
 	detail="$(fmt_size "$size") in $(fmt_time "$DL_SECONDS")"
 	if [ "$DL_SECONDS" -gt 0 ]; then detail="$detail ${DIM}($(fmt_size $((size / DL_SECONDS)))/s)${RESET}"; fi
 	step "Downloaded" "$detail"
 
-	actual=$(with_spinner "Verifying checksum..." sha256_of "$TMP_DIR/$asset")
-	[ "$expected" = "$actual" ] || die "checksum mismatch for $asset (expected $expected, got $actual). Nothing was installed."
+	actual=$(with_spinner "Verifying checksum..." sha256_of "$TMP_DIR/$file")
+	[ "$expected" = "$actual" ] || die "checksum mismatch for $file (expected $expected, got $actual). Nothing was installed."
 	step "Verified" "SHA-256 matches the release"
 
+	binary="$TMP_DIR/$file"
+	if [ "$file" != "$asset" ]; then
+		mkdir "$TMP_DIR/unpacked"
+		with_spinner "Unpacking..." unpack "$TMP_DIR/$file" "$TMP_DIR/unpacked" ||
+			die "could not unpack $file. Nothing was installed."
+		binary="$TMP_DIR/unpacked/pk"
+		[ -f "$binary" ] || die "$file has no pk binary inside. Nothing was installed."
+	fi
+
 	mkdir -p "$INSTALL_DIR" || die "could not create $INSTALL_DIR. Set PK_INSTALL_DIR to a folder you can write to."
-	chmod 0755 "$TMP_DIR/$asset"
-	mv "$TMP_DIR/$asset" "$INSTALL_DIR/pk" || die "could not write $INSTALL_DIR/pk. Set PK_INSTALL_DIR to a folder you can write to."
+	chmod 0755 "$binary"
+	mv "$binary" "$INSTALL_DIR/pk" || die "could not write $INSTALL_DIR/pk. Set PK_INSTALL_DIR to a folder you can write to."
 	current=$("$INSTALL_DIR/pk" --version 2>/dev/null | head -n 1 || true)
 	where=$(tilde "$INSTALL_DIR/pk")
 	if [ -n "$previous" ] && [ -n "$current" ] && [ "$previous" != "$current" ]; then

@@ -130,6 +130,17 @@ jobs:
           mkdir -p release
           cp artifacts/pk-* install.sh release/
           chmod 0755 release/pk-*
+          # Compressed copies for install.sh, which takes the smallest one the machine can unpack:
+          # .tar.xz is about a quarter of the binary's size, .tar.gz under half. Each holds one file, pk.
+          # The bare binaries stay, since pk update and the Homebrew formula download them.
+          for bin in release/pk-*; do
+            stage=$(mktemp -d)
+            cp -p "$bin" "$stage/pk"
+            tar -C "$stage" --owner=0 --group=0 --numeric-owner -cf - pk | xz -9 -T0 > "$bin.tar.xz"
+            tar -C "$stage" --owner=0 --group=0 --numeric-owner -cf - pk | gzip -9 > "$bin.tar.gz"
+            rm -rf "$stage"
+          done
+          ls -l release/
           bun run scripts/release.ts checksums release/* > SHA256SUMS
           mv SHA256SUMS release/
           bun run scripts/release.ts notes "$TAG" > notes.md
