@@ -103,6 +103,10 @@ async function runSmoke(
 		if (typeof value === "string") env[key] = value;
 	}
 	const chunks: Uint8Array[] = [];
+	// Resize once the smoke screen has drawn, not on a fixed timer: a slow runner (macOS Intel)
+	// can take longer than any fixed delay to start, and a resize before the screen listens is lost.
+	let seen = "";
+	let resizer: ReturnType<typeof setTimeout> | undefined;
 	const proc = Bun.spawn(
 		[binary, "__tui-smoke", "--duration", String(options.durationMs ?? 1000)],
 		{
@@ -110,13 +114,17 @@ async function runSmoke(
 			terminal: {
 				cols: 80,
 				rows: 24,
-				data: (_terminal, data) => chunks.push(data),
+				data: (terminal, data) => {
+					chunks.push(data);
+					if (!options.resize || resizer !== undefined) return;
+					seen = (seen + Buffer.from(data).toString("utf8")).slice(-4096);
+					if (seen.includes("tui smoke")) {
+						resizer = setTimeout(() => terminal.resize(100, 30), 200);
+					}
+				},
 			},
 		},
 	);
-	const resizer = options.resize
-		? setTimeout(() => proc.terminal?.resize(100, 30), 600)
-		: undefined;
 	const killer = setTimeout(() => proc.kill("SIGKILL"), 15_000);
 	await options.during?.(proc);
 	const exitCode = await proc.exited;
