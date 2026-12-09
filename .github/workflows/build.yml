@@ -7,7 +7,19 @@ name: build
 on:
   push:
     branches: [main]
+    # Skipped when a push changes only files that cannot change the binary or its end to end run.
+    paths-ignore: &ignored
+      - "install.sh"
+      - "site/**"
+      - "docs/**"
+      - "**/*.md"
+      - "LICENSE"
+      - ".gitignore"
+      - ".github/workflows/ci.yml"
+      - ".github/workflows/release.yml"
+      - ".github/workflows/pages.yml"
   pull_request:
+    paths-ignore: *ignored
   workflow_dispatch:
 
 permissions:

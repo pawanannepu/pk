@@ -3,7 +3,23 @@ name: ci
 
 on:
   push:
+    # Skipped when a push changes only files that bun run check never reads. install.sh and
+    # docs/design.md are read by tests, so they still run it.
+    paths-ignore: &ignored
+      - "site/**"
+      - "docs/specs/**"
+      - "docs/scope/**"
+      - "docs/reviews/**"
+      - "docs/manual-testing/**"
+      - "README.md"
+      - "LICENSE"
+      - ".gitignore"
+      - "CLEAN_ROOM.md"
+      - ".github/workflows/build.yml"
+      - ".github/workflows/release.yml"
+      - ".github/workflows/pages.yml"
   pull_request:
+    paths-ignore: *ignored
 
 permissions:
   contents: read
