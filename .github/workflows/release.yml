@@ -139,6 +139,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
         run: |
+          # A rerun keeps a release that is already published: its binaries and SHA256SUMS
+          # may already be installed, so they are never replaced. The jobs after this still run.
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            echo "::notice::Release $TAG already exists; it was left as published."
+            exit 0
+          fi
           prerelease=""
           case "$TAG" in *-*) prerelease="--prerelease" ;; esac
           gh release create "$TAG" release/* --title "pk $TAG" --notes-file notes.md --verify-tag $prerelease

@@ -2,15 +2,240 @@
 # Installs pk (spec 0028 AC-3) on macOS, Linux and WSL:
 #   curl -fsSL https://pawanannepu.github.io/pk/install.sh | bash
 # Variables: PK_INSTALL_DIR (default ~/.local/bin), PK_VERSION (a tag like v0.1.0; default latest),
-# PK_REPO (default pawanannepu/pk).
+# PK_REPO (default pawanannepu/pk), NO_COLOR (any value turns colors off).
+# On a terminal it shows spinners and a live progress bar; otherwise (CI, logs) it prints plain lines.
 set -eu
 
 REPO="${PK_REPO:-pawanannepu/pk}"
 INSTALL_DIR="${PK_INSTALL_DIR:-$HOME/.local/bin}"
 VERSION="${PK_VERSION:-}"
 
-say() { printf '%s\n' "$*"; }
-die() { printf 'pk install: %s\n' "$*" >&2; exit 1; }
+TMP_DIR=""
+DL_PID=""
+DL_SECONDS=0
+LINE_OPEN=0
+
+# ---- terminal output ----------------------------------------------------------------------------
+
+ESC=$(printf '\033')
+if [ -t 2 ] && [ "${TERM:-}" != dumb ]; then TTY=1; else TTY=0; fi
+case "${LC_ALL:-${LC_CTYPE:-${LANG:-}}}" in
+*UTF-8* | *utf-8* | *UTF8* | *utf8*) UTF=1 ;;
+*) UTF=0 ;;
+esac
+if [ "$TTY" = 1 ] && [ -z "${NO_COLOR:-}" ]; then
+	BOLD="${ESC}[1m" DIM="${ESC}[2m" RED="${ESC}[31m" GREEN="${ESC}[32m"
+	YELLOW="${ESC}[33m" CYAN="${ESC}[36m" RESET="${ESC}[0m"
+else
+	BOLD="" DIM="" RED="" GREEN="" YELLOW="" CYAN="" RESET=""
+fi
+if [ "$UTF" = 1 ]; then
+	OK="✓" FAIL="✗" WARN="!" ARROW="→" FULL="━" EMPTY="─"
+else
+	OK="+" FAIL="x" WARN="!" ARROW="->" FULL="#" EMPTY="-"
+fi
+
+# Erases the spinner or progress line, if one is showing.
+clear_line() {
+	if [ "$LINE_OPEN" = 1 ]; then
+		printf '\r%s[K' "$ESC" >&2
+		LINE_OPEN=0
+	fi
+}
+
+say() { printf '%s\n' "$*" >&2; }
+
+# One finished step: "  ✓ Label       detail".
+step() {
+	clear_line
+	printf '  %s%s%s %s%-12s%s %s\n' "$GREEN" "$OK" "$RESET" "$BOLD" "$1" "$RESET" "$2" >&2
+}
+
+die() {
+	if [ "$TTY" = 1 ]; then printf '\r%s[K' "$ESC" >&2; fi
+	printf '  %s%s pk install:%s %s\n' "$RED" "$FAIL" "$RESET" "$*" >&2
+	exit 1
+}
+
+pause() { sleep 0.1 2>/dev/null || sleep 1; }
+now() { date +%s 2>/dev/null || echo 0; }
+
+repeat() {
+	rp_n=$2
+	while [ "$rp_n" -gt 0 ]; do
+		printf '%s' "$1"
+		rp_n=$((rp_n - 1))
+	done
+}
+
+spin_frame() {
+	if [ "$UTF" = 1 ]; then
+		case $(($1 % 10)) in
+		0) printf '⠋' ;; 1) printf '⠙' ;; 2) printf '⠹' ;; 3) printf '⠸' ;; 4) printf '⠼' ;;
+		5) printf '⠴' ;; 6) printf '⠦' ;; 7) printf '⠧' ;; 8) printf '⠇' ;; *) printf '⠏' ;;
+		esac
+	else
+		case $(($1 % 4)) in
+		0) printf '|' ;; 1) printf '/' ;; 2) printf '-' ;; *) printf '\\' ;;
+		esac
+	fi
+}
+
+# 104218850 -> "99.3 MB"
+fmt_size() {
+	if [ "$1" -ge 1048576 ]; then
+		fs_t=$(($1 * 10 / 1048576))
+		printf '%d.%d MB' $((fs_t / 10)) $((fs_t % 10))
+	elif [ "$1" -ge 1024 ]; then
+		printf '%d KB' $(($1 / 1024))
+	else
+		printf '%d B' "$1"
+	fi
+}
+
+# 75 -> "1m15s"
+fmt_time() {
+	if [ "$1" -ge 60 ]; then printf '%dm%02ds' $(($1 / 60)) $(($1 % 60)); else printf '%ds' "$1"; fi
+}
+
+# /Users/me/.local/bin -> ~/.local/bin
+tilde() {
+	case "$1" in
+	"$HOME"/*) printf '~%s' "${1#"$HOME"}" ;;
+	*) printf '%s' "$1" ;;
+	esac
+}
+
+file_size() {
+	if [ -f "$1" ]; then wc -c <"$1" | tr -d ' '; else echo 0; fi
+}
+
+term_cols() {
+	tc=$(tput cols 2>/dev/null || echo 80)
+	case "$tc" in '' | *[!0-9]*) tc=80 ;; esac
+	printf '%s' "$tc"
+}
+
+# Runs a command in the background behind a spinner and message; prints the command's stdout.
+with_spinner() {
+	ws_msg=$1
+	shift
+	if [ "$TTY" != 1 ]; then
+		"$@"
+		return
+	fi
+	"$@" >"$TMP_DIR/spin.out" &
+	ws_pid=$!
+	ws_i=0
+	while kill -0 "$ws_pid" 2>/dev/null; do
+		printf '\r  %s%s%s %s%s[K' "$CYAN" "$(spin_frame "$ws_i")" "$RESET" "$ws_msg" "$ESC" >&2
+		LINE_OPEN=1
+		ws_i=$((ws_i + 1))
+		pause
+	done
+	ws_status=0
+	wait "$ws_pid" || ws_status=$?
+	clear_line
+	cat "$TMP_DIR/spin.out"
+	return "$ws_status"
+}
+
+# The progress line: "  ⠋ ━━━━━━━━━━──────  45%  44.7 MB / 99.3 MB  12.1 MB/s  ETA 4s".
+# Arguments: bytes done, total bytes (0 when unknown), bytes per second (0 when unknown), frame.
+render_progress() {
+	rp_done=$1 rp_total=$2 rp_rate=$3 rp_i=$4
+	rp_speed=""
+	if [ "$rp_rate" -gt 0 ]; then rp_speed="  $(fmt_size "$rp_rate")/s"; fi
+	rp_frame="$CYAN$(spin_frame "$rp_i")$RESET"
+	if [ "$rp_done" -le 0 ]; then
+		printf '\r  %s Connecting to the download server...%s[K' "$rp_frame" "$ESC" >&2
+	elif [ "$rp_total" -gt 0 ]; then
+		if [ "$rp_done" -gt "$rp_total" ]; then rp_done=$rp_total; fi
+		rp_width=$(($(term_cols) - 52))
+		if [ "$rp_width" -gt 30 ]; then rp_width=30; fi
+		if [ "$rp_width" -lt 10 ]; then rp_width=10; fi
+		rp_fill=$((rp_done * rp_width / rp_total))
+		rp_bar="$CYAN$(repeat "$FULL" "$rp_fill")$RESET$DIM$(repeat "$EMPTY" $((rp_width - rp_fill)))$RESET"
+		rp_eta=""
+		if [ "$rp_rate" -gt 0 ]; then rp_eta="  ETA $(fmt_time $(((rp_total - rp_done) / rp_rate)))"; fi
+		printf '\r  %s %s %3d%%  %s / %s%s%s%s[K' "$rp_frame" "$rp_bar" $((rp_done * 100 / rp_total)) \
+			"$(fmt_size "$rp_done")" "$(fmt_size "$rp_total")" "$rp_speed" "$DIM$rp_eta$RESET" "$ESC" >&2
+	else
+		printf '\r  %s Downloading  %s%s%s[K' "$rp_frame" "$(fmt_size "$rp_done")" "$rp_speed" "$ESC" >&2
+	fi
+	LINE_OPEN=1
+}
+
+# The size of the file being downloaded, read from the response headers once they arrive (0 until then).
+content_length() {
+	awk 'tolower($1) == "content-length:" { n = $2 + 0 } END { print n + 0 }' "$1" 2>/dev/null || echo 0
+}
+
+# ---- download and checks ------------------------------------------------------------------------
+
+download() {
+	if command -v curl >/dev/null 2>&1; then
+		curl -fsL --retry 3 -o "$2" "$1"
+	elif command -v wget >/dev/null 2>&1; then
+		wget -q -O "$2" "$1"
+	else
+		die "curl or wget is needed to download pk."
+	fi
+}
+
+# Downloads $1 to $2, drawing a live progress bar on a terminal. Sets DL_SECONDS (on a terminal,
+# counted from the first byte).
+download_with_progress() {
+	dp_start=$(now)
+	if [ "$TTY" != 1 ]; then
+		dp_status=0
+		download "$1" "$2" || dp_status=$?
+		DL_SECONDS=$(($(now) - dp_start))
+		return "$dp_status"
+	fi
+	dp_headers="$TMP_DIR/headers"
+	: >"$dp_headers"
+	if command -v curl >/dev/null 2>&1; then
+		curl -fsL --retry 3 -D "$dp_headers" -o "$2" "$1" &
+	elif command -v wget >/dev/null 2>&1; then
+		wget -S --progress=dot:giga -O "$2" "$1" 2>"$dp_headers" &
+	else
+		die "curl or wget is needed to download pk."
+	fi
+	DL_PID=$!
+	dp_total=0
+	dp_i=0
+	dp_rate=0
+	dp_win_t=0
+	dp_win_b=0
+	dp_first=0
+	while kill -0 "$DL_PID" 2>/dev/null; do
+		if [ "$dp_total" -le 0 ]; then dp_total=$(content_length "$dp_headers"); fi
+		dp_done=$(file_size "$2")
+		dp_now=$(now)
+		# The speed shown is over the last couple of seconds, counted from the first byte.
+		if [ "$dp_done" -gt 0 ] && [ "$dp_win_t" -eq 0 ]; then
+			dp_first=$dp_now
+			dp_win_t=$dp_now
+			dp_win_b=$dp_done
+		elif [ "$dp_win_t" -gt 0 ] && [ $((dp_now - dp_win_t)) -ge 2 ]; then
+			dp_rate=$(((dp_done - dp_win_b) / (dp_now - dp_win_t)))
+			dp_win_t=$dp_now
+			dp_win_b=$dp_done
+		fi
+		render_progress "$dp_done" "$dp_total" "$dp_rate" "$dp_i"
+		dp_i=$((dp_i + 1))
+		pause
+	done
+	dp_status=0
+	wait "$DL_PID" || dp_status=$?
+	DL_PID=""
+	# Timed from the first byte, so a slow connection to the server does not skew the speed.
+	if [ "$dp_first" -gt 0 ]; then dp_start=$dp_first; fi
+	DL_SECONDS=$(($(now) - dp_start))
+	clear_line
+	return "$dp_status"
+}
 
 detect_asset() {
 	os=$(uname -s)
@@ -18,7 +243,7 @@ detect_asset() {
 	case "$os" in
 	Darwin) os=darwin ;;
 	Linux) os=linux ;;
-	MINGW* | MSYS* | CYGWIN* | Windows*) die "Windows is not supported. pk runs on macOS and Linux." ;;
+	MINGW* | MSYS* | CYGWIN* | Windows*) die "Windows is not supported. pk runs on macOS and Linux (and Windows through WSL 2)." ;;
 	*) die "unsupported system: $os. pk runs on macOS and Linux." ;;
 	esac
 	case "$cpu" in
@@ -40,14 +265,14 @@ detect_asset() {
 	printf 'pk-%s-%s' "$os" "$cpu"
 }
 
-download() {
-	if command -v curl >/dev/null 2>&1; then
-		curl -fsSL --retry 3 -o "$2" "$1"
-	elif command -v wget >/dev/null 2>&1; then
-		wget -q -O "$2" "$1"
-	else
-		die "curl or wget is needed to download pk."
-	fi
+describe_asset() {
+	case "$1" in
+	pk-darwin-arm64) printf 'macOS, Apple silicon' ;;
+	pk-darwin-x64) printf 'macOS, Intel' ;;
+	pk-linux-arm64) printf 'Linux, arm64' ;;
+	pk-linux-x64) printf 'Linux, x86_64' ;;
+	*) printf '%s' "$1" ;;
+	esac
 }
 
 # The newest release tag (like v1.0.0), read from where /releases/latest redirects.
@@ -75,41 +300,107 @@ sha256_of() {
 	fi
 }
 
+# The line that puts INSTALL_DIR on PATH, and the shell profile it belongs in.
+path_hint() {
+	case "$(basename "${SHELL:-sh}")" in
+	zsh) ph_rc="$HOME/.zshrc" ph_line="export PATH=\"$INSTALL_DIR:\$PATH\"" ;;
+	bash)
+		if [ "$(uname -s)" = Darwin ]; then ph_rc="$HOME/.bash_profile"; else ph_rc="$HOME/.bashrc"; fi
+		ph_line="export PATH=\"$INSTALL_DIR:\$PATH\""
+		;;
+	fish) ph_rc="$HOME/.config/fish/config.fish" ph_line="fish_add_path $INSTALL_DIR" ;;
+	*) ph_rc="$HOME/.profile" ph_line="export PATH=\"$INSTALL_DIR:\$PATH\"" ;;
+	esac
+	say ""
+	printf '  %s%s%s %s is not on your PATH yet. Add it with:\n' "$YELLOW" "$WARN" "$RESET" "$(tilde "$INSTALL_DIR")" >&2
+	printf "      %secho '%s' >> %s%s\n" "$CYAN" "$ph_line" "$(tilde "$ph_rc")" "$RESET" >&2
+	say "    then open a new terminal."
+}
+
+# ---- main ---------------------------------------------------------------------------------------
+
+cleanup() {
+	if [ -n "$DL_PID" ]; then kill "$DL_PID" 2>/dev/null || true; fi
+	if [ "$TTY" = 1 ]; then printf '%s[?25h' "$ESC" >&2; fi
+	if [ -n "$TMP_DIR" ]; then rm -rf "$TMP_DIR"; fi
+}
+
+interrupted() {
+	clear_line
+	cleanup
+	trap - EXIT
+	say ""
+	say "  Install cancelled. Nothing was changed."
+	exit 130
+}
+
 main() {
+	TMP_DIR=$(mktemp -d)
+	trap cleanup EXIT
+	trap interrupted INT TERM
+	if [ "$TTY" = 1 ]; then printf '%s[?25l' "$ESC" >&2; fi
+
+	say ""
+	say "  ${BOLD}pk${RESET} installer  ${DIM}github.com/$REPO${RESET}"
+	say ""
+
 	asset=$(detect_asset)
+	step "System" "$(describe_asset "$asset") ${DIM}($asset)${RESET}"
+
 	if [ -z "$VERSION" ]; then
-		VERSION=$(latest_tag)
+		VERSION=$(with_spinner "Finding the latest release..." latest_tag)
 		[ -n "$VERSION" ] || die "no published release found at https://github.com/$REPO/releases. Try again once a release is out."
+		step "Version" "$VERSION ${DIM}(latest)${RESET}"
+	else
+		step "Version" "$VERSION"
 	fi
 	base="https://github.com/$REPO/releases/download/$VERSION"
-	tmp=$(mktemp -d)
-	trap 'rm -rf "$tmp"' EXIT INT TERM
 
-	say "Downloading pk $VERSION ($asset) from github.com/$REPO..."
-	download "$base/$asset" "$tmp/$asset" || die "release $VERSION has no $asset. See https://github.com/$REPO/releases/tag/$VERSION"
-	download "$base/SHA256SUMS" "$tmp/SHA256SUMS" || die "could not download $base/SHA256SUMS"
+	previous=""
+	if [ -x "$INSTALL_DIR/pk" ]; then
+		previous=$("$INSTALL_DIR/pk" --version 2>/dev/null | head -n 1 || true)
+	fi
 
-	expected=$(awk -v name="$asset" '$2 == name || $2 == "*" name { print $1 }' "$tmp/SHA256SUMS")
-	[ -n "$expected" ] || die "SHA256SUMS has no entry for $asset"
-	actual=$(sha256_of "$tmp/$asset")
+	with_spinner "Fetching checksums..." download "$base/SHA256SUMS" "$TMP_DIR/SHA256SUMS" ||
+		die "could not download SHA256SUMS for $VERSION. See https://github.com/$REPO/releases/tag/$VERSION"
+	expected=$(awk -v name="$asset" '$2 == name || $2 == "*" name { print $1 }' "$TMP_DIR/SHA256SUMS")
+	[ -n "$expected" ] || die "release $VERSION has no $asset. See https://github.com/$REPO/releases/tag/$VERSION"
+
+	if [ "$TTY" != 1 ]; then say "  Downloading $asset..."; fi
+	download_with_progress "$base/$asset" "$TMP_DIR/$asset" ||
+		die "the download of $asset failed. Check your connection and run the command again."
+	size=$(file_size "$TMP_DIR/$asset")
+	detail="$(fmt_size "$size") in $(fmt_time "$DL_SECONDS")"
+	if [ "$DL_SECONDS" -gt 0 ]; then detail="$detail ${DIM}($(fmt_size $((size / DL_SECONDS)))/s)${RESET}"; fi
+	step "Downloaded" "$detail"
+
+	actual=$(with_spinner "Verifying checksum..." sha256_of "$TMP_DIR/$asset")
 	[ "$expected" = "$actual" ] || die "checksum mismatch for $asset (expected $expected, got $actual). Nothing was installed."
+	step "Verified" "SHA-256 matches the release"
 
-	mkdir -p "$INSTALL_DIR"
-	chmod 0755 "$tmp/$asset"
-	mv "$tmp/$asset" "$INSTALL_DIR/pk"
-	say "Installed pk to $INSTALL_DIR/pk"
-	"$INSTALL_DIR/pk" --version 2>/dev/null || true
+	mkdir -p "$INSTALL_DIR" || die "could not create $INSTALL_DIR. Set PK_INSTALL_DIR to a folder you can write to."
+	chmod 0755 "$TMP_DIR/$asset"
+	mv "$TMP_DIR/$asset" "$INSTALL_DIR/pk" || die "could not write $INSTALL_DIR/pk. Set PK_INSTALL_DIR to a folder you can write to."
+	current=$("$INSTALL_DIR/pk" --version 2>/dev/null | head -n 1 || true)
+	where=$(tilde "$INSTALL_DIR/pk")
+	if [ -n "$previous" ] && [ -n "$current" ] && [ "$previous" != "$current" ]; then
+		step "Updated" "$where ${DIM}($previous $ARROW $current)${RESET}"
+	elif [ -n "$previous" ]; then
+		step "Reinstalled" "$where ${DIM}(${current:-$VERSION})${RESET}"
+	else
+		step "Installed" "$where ${DIM}(${current:-$VERSION})${RESET}"
+	fi
 
 	case ":$PATH:" in
 	*":$INSTALL_DIR:"*) ;;
-	*)
-		say ""
-		say "$INSTALL_DIR is not on your PATH. Add this line to your shell profile:"
-		say "  export PATH=\"$INSTALL_DIR:\$PATH\""
-		;;
+	*) path_hint ;;
 	esac
+
 	say ""
-	say "Next: run 'pk login' (or set a provider key such as ANTHROPIC_API_KEY), then 'pk' in a project."
+	say "  ${GREEN}${BOLD}pk is ready.${RESET} Next:"
+	say "    ${CYAN}pk login${RESET}   connect a model provider ${DIM}(or set a key such as ANTHROPIC_API_KEY)${RESET}"
+	say "    ${CYAN}pk${RESET}         start pk inside any project folder"
+	say ""
 }
 
 main "$@"
