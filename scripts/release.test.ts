@@ -103,11 +103,37 @@ describe("homebrewFormula", () => {
 			["pk-linux-x64", "d"],
 		] as const) {
 			expect(rb).toContain(
-				`url "https://github.com/acme/pk/releases/download/v1.2.3/${asset}"\n      sha256 "${sha(c)}"`,
+				`url "https://github.com/acme/pk/releases/download/v1.2.3/${asset}", using: PkCurlDownloadStrategy\n      sha256 "${sha(c)}"`,
 			);
 		}
-		expect(rb).toContain('bin.install Dir["pk-*"].first => "pk"');
+		expect(rb).toContain('Dir["pk-*"].first) => "pk"');
 		expect(rb).not.toContain("install.sh");
+	});
+
+	test("takes the .tar.xz when the release has one, and keeps the bare binary otherwise", () => {
+		const withArchives = new Map([
+			...sums,
+			["pk-darwin-arm64.tar.xz", sha("f")],
+			["pk-linux-x64.tar.xz", sha("9")],
+		]);
+		const rb = homebrewFormula({ ...input, sums: withArchives });
+		expect(rb).toContain(
+			`url "https://github.com/acme/pk/releases/download/v1.2.3/pk-darwin-arm64.tar.xz", using: PkCurlDownloadStrategy\n      sha256 "${sha("f")}"`,
+		);
+		expect(rb).toContain(
+			`url "https://github.com/acme/pk/releases/download/v1.2.3/pk-linux-x64.tar.xz", using: PkCurlDownloadStrategy\n      sha256 "${sha("9")}"`,
+		);
+		expect(rb).toContain(
+			`url "https://github.com/acme/pk/releases/download/v1.2.3/pk-darwin-x64", using: PkCurlDownloadStrategy`,
+		);
+	});
+
+	test("downloads with a connect timeout and prints next steps after install", () => {
+		const rb = homebrewFormula(input);
+		expect(rb).toContain("class PkCurlDownloadStrategy < CurlDownloadStrategy");
+		expect(rb).toContain('super + ["--connect-timeout", "10"]');
+		expect(rb).toContain("def caveats");
+		expect(rb).toContain("pk login");
 	});
 
 	test("a missing binary throws instead of writing a broken formula", () => {
