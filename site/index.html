@@ -38,6 +38,11 @@
 	--hud-red: #e5534b;
 	--hud-accent: #5ec4e8;
 	--hud-pink: #f38ba8;
+	--hud-faint: #565b63;
+	--hud-bracket: #a9aeb6;
+	--hud-add: #0e2a1c;
+	--hud-rm: #2d1214;
+	--tui: ui-monospace, "SF Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace;
 	--wrap: 1200px;
 	--pad: clamp(20px, 4vw, 48px);
 	--pixel: "Departure Mono", ui-monospace, monospace;
@@ -121,45 +126,47 @@ h2 { font: 400 55px/1.02 var(--pixel); letter-spacing: -0.03em; margin: 0; }
 .show-cap { display: flex; justify-content: space-between; align-items: flex-end; margin-bottom: 56px; }
 .show-cap p { margin: 0; max-width: 26em; font-size: 18px; color: var(--ink-2); }
 
-.term { background: var(--hud); color: var(--hud-text); font: 14.5px/1.7 var(--mono); border: 1px solid #000; max-width: 1040px; margin: 0 auto; }
-.term-bar { display: flex; align-items: center; justify-content: space-between; padding: 10px 16px; border-bottom: 1px solid #1b1e24; color: var(--hud-dim); font-size: 12.5px; }
+.term { background: var(--hud); color: var(--hud-text); font: 13px/1.6 var(--tui); border: 1px solid #000; max-width: 1180px; margin: 0 auto; }
+.term-bar { display: flex; align-items: center; justify-content: space-between; padding: 10px 16px; border-bottom: 1px solid #1b1e24; color: var(--hud-dim); font: 12.5px/1.4 var(--mono); }
 .term-bar .dots { display: flex; gap: 7px; }
 .term-bar .dots i { width: 11px; height: 11px; border-radius: 50%; background: #2a2e35; display: block; }
-.hud { display: grid; grid-template-columns: 200px minmax(0, 1fr) 200px; min-height: 540px; }
-.rail { padding: 18px 16px; color: var(--hud-dim); font-size: 12.5px; line-height: 1.9; }
-.rail.l { border-right: 1px solid #1b1e24; }
-.rail.r { border-left: 1px solid #1b1e24; }
-.rail b { color: var(--hud-text); font-weight: 600; display: block; margin-bottom: 4px; }
-.rail .g { color: var(--hud-green); }
-.rail .a { color: var(--hud-amber); }
-.rail .row { display: flex; justify-content: space-between; }
-.rail .meter { height: 4px; background: #1b1e24; margin: 6px 0 14px; }
-.rail .meter i { display: block; height: 100%; width: 4%; background: var(--hud-accent); }
-.convo { padding: 18px 26px; }
-.you { border-left: 2px solid var(--hud-accent); padding-left: 12px; margin: 0 0 18px; font-weight: 600; }
-.you span { color: var(--hud-accent); margin-right: 6px; }
-.tool { margin: 0 0 6px; }
-.tool .ok { color: var(--hud-green); }
-.tool .wait { color: var(--hud-amber); }
-.tool .nm { font-weight: 600; margin: 0 8px; }
-.tool .tg { color: var(--hud-dim); }
-.tool .mt { color: var(--hud-dim); float: right; }
-.say { color: var(--hud-text); margin: 14px 0 14px; max-width: 58ch; }
-.diff { margin: 4px 0 14px 20px; font-size: 13.5px; }
-.diff div { padding: 0 10px; }
-.diff .rm { background: #2d1214; color: #f1b3ae; }
-.diff .ad { background: #0e2a1c; color: #a9e6c5; }
-.ask { border: 1px solid var(--hud-amber); padding: 10px 14px; margin: 10px 0 14px; position: relative; }
-.ask b { color: var(--hud-amber); font-weight: 600; }
-.ask .keys { color: var(--hud-dim); margin-top: 4px; }
-.ask .keys span { color: var(--hud-text); }
-.sum { color: var(--hud-dim); margin-top: 14px; }
-.sum .d { color: var(--hud-accent); } .sum .c { color: var(--hud-pink); }
-.prompt { border-top: 1px solid #1b1e24; padding: 12px 26px; display: flex; justify-content: space-between; color: var(--hud-dim); font-size: 13px; }
-.prompt .in { color: var(--hud-text); }
-.prompt .in span { color: var(--hud-accent); }
-.prompt .mode { color: var(--hud-text); }
-.cur { display: inline-block; width: 8px; height: 16px; background: var(--hud-text); vertical-align: -3px; margin-left: 2px; }
+/* The mockup copies pk's own screen: its palette (packages/tui/src/theme.ts), labels and glyphs. */
+.tui { padding: 2px 1ch 0; white-space: nowrap; }
+.tui .d { color: var(--hud-dim); } .tui .f { color: var(--hud-faint); } .tui .b { color: var(--hud-bracket); }
+.tui .g { color: var(--hud-green); } .tui .r { color: var(--hud-red); } .tui .a { color: var(--hud-amber); }
+.tui strong { font-weight: 600; color: var(--hud-text); }
+.tui-head { display: flex; justify-content: space-between; gap: 2ch; }
+.tui-ruler, .rule { overflow: hidden; color: var(--hud-line); }
+.tui-ruler::before { content: "─────┬─────┬─────┬─────┬─────┬─────┬─────┬─────┬─────┬─────┬─────┬─────┬─────┬─────┬─────┬─────┬─────┬─────┬─────┬─────┬─────┬─────┬─────┬─────┬─────┬─────┬─────┬─────┬─────┬─────┬"; }
+.tui-body { display: grid; grid-template-columns: 29ch minmax(0, 1fr) 29ch; height: 35em; }
+.tui-body .rail { display: flex; flex-direction: column; min-width: 0; }
+.tui-body .rail.left { border-right: 1px solid var(--hud-line); padding-right: 0.5ch; }
+.tui-body .rail.right { border-left: 1px solid var(--hud-line); padding-left: 0.5ch; }
+.pane { display: flex; flex-direction: column; overflow: hidden; }
+.pane.grow { flex: 1; }
+.pane > div { padding: 0 1ch; overflow: hidden; text-overflow: ellipsis; }
+.pane .cap, .pane .foot, .perm .cap, .perm .foot { display: flex; padding: 0; }
+.pane .cap .rule, .perm .cap .rule { flex: 1; margin: 0 1ch; }
+.rule::before { content: "────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────"; }
+.pane .foot, .perm .foot { justify-content: space-between; margin-top: auto; }
+.pane .spread { display: flex; justify-content: space-between; }
+.meter { color: var(--hud-line); } .meter i { font-style: normal; color: var(--hud-bracket); }
+.main { display: flex; flex-direction: column; min-width: 0; padding: 0 1ch; }
+.ts { flex: 1; overflow: hidden; white-space: normal; }
+.ts > * { margin: 0; padding-left: 2ch; }
+.ts .you { background: var(--hud-surface); padding-left: 0; margin-bottom: 1.6em; color: var(--hud-text); }
+.ts .you span { color: var(--hud-accent); }
+.ts .tool { display: flex; white-space: nowrap; }
+.ts .tool .nm { width: 14ch; flex: none; }
+.ts .tool .tg { flex: 1; overflow: hidden; text-overflow: ellipsis; color: var(--hud-dim); }
+.ts .tool .mt { color: var(--hud-dim); padding-left: 2ch; }
+.ts .dl { white-space: pre; padding-left: 0; overflow: hidden; }
+.ts .dl.rm { background: var(--hud-rm); } .ts .dl.ad { background: var(--hud-add); }
+.perm { background: var(--hud-surface); display: flex; flex-direction: column; height: 10em; }
+.perm > div:not(.cap):not(.foot) { padding: 0 3ch; overflow: hidden; text-overflow: ellipsis; }
+.perm .cap .a { font-weight: 600; }
+.tui-status { display: flex; justify-content: space-between; gap: 2ch; overflow: hidden; }
+.tui-status > span:first-child span { margin-right: 2ch; }
 
 /* Steps */
 .steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-top: 1.5px solid var(--ink); }
@@ -252,10 +259,15 @@ footer a { text-decoration: none; } footer a:hover { color: var(--paper-hi); }
 	.mode, .mode + .mode { padding: 18px 0; border-left: 0; border-bottom: 1px solid var(--rule); }
 	.mode .tick { display: none; }
 	.prov-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-	.hud { grid-template-columns: minmax(0, 1fr); min-height: 0; }
-	.rail { display: none; }
-	.convo { padding: 16px; font-size: 13px; }
-	.tool .mt { display: none; }
+	.term { font-size: 12px; }
+	.tui-body { grid-template-columns: minmax(0, 1fr); height: auto; }
+	.tui-body .rail, .tui-head > :nth-child(2), .tui-status > :last-child, .ts .tool .mt { display: none; }
+	.ts { margin-bottom: 1.6em; }
+	.ts .dl { white-space: pre-wrap; overflow-wrap: anywhere; padding-left: 11ch; text-indent: -11ch; }
+	.ts .you { padding-left: 4ch; text-indent: -4ch; }
+	.tui-status > span:first-child > span:nth-child(2), .tui-status > span:first-child > span:nth-child(4) { display: none; }
+	.perm { height: auto; }
+	.perm > div:not(.cap):not(.foot) { white-space: normal; }
 	.show-cap { flex-direction: column; align-items: flex-start; gap: 14px; }
 	.hero-meta { flex-wrap: wrap; gap: 14px 22px; }
 	.end-art { height: 260px; }
@@ -347,51 +359,84 @@ footer a { text-decoration: none; } footer a:hover { color: var(--paper-hi); }
 			<h2 id="demo-title">Say what you want.<br>Approve what matters.</h2>
 			<p>In this example, pk finds a leap year bug, shows the fix as a diff and asks before it runs your tests.</p>
 		</div>
-		<div class="term" role="img" aria-label="A pk session in a terminal. You ask pk to fix the date parser on leap years. pk searches for isLeapYear, reads src/date.ts, explains that years divisible by 100 are leap years only when they are also divisible by 400, and edits one line. It then asks before running bun test src/date.test.ts, and the 12 tests pass.">
-			<div class="term-bar" aria-hidden="true"><div class="dots"><i></i><i></i><i></i></div><span>~/code/calendar — pk</span><span>120×36</span></div>
-			<div class="hud" aria-hidden="true">
-				<div class="rail l">
-					<b>session</b>
-					<div class="row"><span>model</span><span>opus-5.5</span></div>
-					<div class="row"><span>effort</span><span>high</span></div>
-					<div class="row"><span>mode</span><span>manual</span></div>
-					<div class="row"><span>state</span><span class="a">◉ waiting</span></div>
-					<br>
-					<b>context</b>
-					<div class="row"><span>used</span><span>4%</span></div>
-					<div class="meter"><i></i></div>
-					<div class="row"><span>tokens</span><span>18.4k</span></div>
-					<div class="row"><span>cost</span><span>$0.02</span></div>
-				</div>
-				<div class="convo">
-					<p class="you"><span>›</span>find why the date parser fails on leap years and fix it</p>
-					<div class="tool"><span class="ok">◆</span><span class="nm">grep</span><span class="tg">isLeapYear</span><span class="mt">3 matches 0.1s</span></div>
-					<div class="tool"><span class="ok">◆</span><span class="nm">read_file</span><span class="tg">src/date.ts</span><span class="mt">2.1 KB 0.0s</span></div>
-					<p class="say">Years divisible by 100 are only leap years when they are also divisible by 400. The check misses that, so 1900 counts as a leap year.</p>
-					<div class="tool"><span class="ok">◆</span><span class="nm">edit_file</span><span class="tg">src/date.ts</span><span class="mt"><span style="color:var(--hud-green)">+1</span> <span style="color:var(--hud-red)">−1</span></span></div>
-					<div class="diff">
-						<div class="rm">- return year % 4 === 0;</div>
-						<div class="ad">+ return year % 4 === 0 &amp;&amp; (year % 100 !== 0 || year % 400 === 0);</div>
+		<div class="term" role="img" aria-label="pk's terminal screen during a session. You asked pk to find why the date parser fails on leap years and fix it. pk searched for isLeapYear, read src/date.ts and explained that years divisible by 100 are leap years only when they are also divisible by 400. It edited one line of src/date.ts, shown as a diff, and now waits in a PERMISSION panel before running bun test src/date.test.ts. The side rails show context use, the project files, chats, tokens and cost.">
+			<div class="term-bar" aria-hidden="true"><div class="dots"><i></i><i></i><i></i></div><span>~/code/calendar — pk</span><span>140×38</span></div>
+			<div class="tui" aria-hidden="true">
+				<div class="tui-head"><span><strong>pk</strong>&nbsp; <span class="d">terminal coding agent</span></span><span class="d">~/code/calendar</span><span class="a">◉ waiting</span></div>
+				<div class="tui-ruler"></div>
+				<div class="tui-body">
+					<div class="rail left">
+						<div class="pane">
+							<div class="cap"><span class="b">┌</span><span class="f">─</span>&nbsp;<strong>CONTEXT</strong><span class="rule"></span><span class="b">┐</span></div>
+							<div class="spread"><span class="meter"><i>▓▓</i>░░░░░░░░░░░░░░░░░</span><span>12%</span></div>
+							<div>23.2k <span class="d">of 200.0k tokens</span></div>
+							<div class="spread"><span class="d">── memory ──────────────</span></div>
+							<div><span class="d">short&nbsp;&nbsp;&nbsp;</span>-</div>
+							<div><span class="d">long&nbsp;&nbsp;&nbsp;&nbsp;</span>-</div>
+							<div><span class="d">summary</span> none yet</div>
+							<div>&nbsp;</div>
+							<div class="foot"><span class="b">└─</span><span class="b">─┘</span></div>
+						</div>
+						<div class="pane grow">
+							<div class="cap"><span class="b">┌</span><span class="f">─</span>&nbsp;<strong>FILES</strong>&nbsp; <span class="d">calendar</span><span class="rule"></span><span class="d">^e</span>&nbsp;<span class="b">┐</span></div>
+							<div><span class="b">▸</span> src/</div>
+							<div><span class="b">▸</span> test/</div>
+							<div class="d">&nbsp; package.json</div>
+							<div class="d">&nbsp; README.md</div>
+							<div class="d">&nbsp; tsconfig.json</div>
+							<div class="foot"><span class="b">└─</span><span class="b">─┘</span></div>
+						</div>
 					</div>
-					<div class="ask">
-						<div><b>▲ Run</b> bun test src/date.test.ts</div>
-						<div class="keys"><span>y</span> yes &nbsp; <span>a</span> always &nbsp; <span>n</span> no</div>
+					<div class="main">
+						<div class="ts">
+							<p class="you"><span>┃ ›</span> find why the date parser fails on leap years and fix it</p>
+							<p class="d">∿ thought for 1s</p>
+							<p>I'll find the leap year check.</p>
+							<p class="tool"><span class="g">◆&nbsp;</span><strong class="nm">grep</strong><span class="tg">isLeapYear</span><span class="mt">3 lines · 0.1s</span></p>
+							<p class="tool"><span class="g">◆&nbsp;</span><strong class="nm">read_file</strong><span class="tg">src/date.ts</span><span class="mt">64 lines · 0.0s</span></p>
+							<p>Years divisible by 100 are leap years only when they are also divisible by 400. The check misses that, so 1900 counts as a leap year.</p>
+							<p class="tool"><span class="g">◆&nbsp;</span><strong class="nm">edit_file</strong><span class="tg">src/date.ts</span><span class="mt">+1 -1 · 0.0s</span></p>
+							<p class="dl"><span class="d">     11</span>   /** True when `year` has a 29 February. */</p>
+							<p class="dl"><span class="d">     12</span>   export function isLeapYear(year: number): boolean {</p>
+							<p class="dl rm"><span class="d">     13</span> <span class="r">-</span>   return year % 4 === 0;</p>
+							<p class="dl ad"><span class="d">     13</span> <span class="g">+</span>   return year % 4 === 0 &amp;&amp; (year % 100 !== 0 || year % 400 === 0);</p>
+							<p class="dl"><span class="d">     14</span>   }</p>
+							<p class="tool"><span class="d">◇&nbsp;</span><strong class="nm">bash</strong><span class="tg">bun test src/date.test.ts</span></p>
+						</div>
+						<div class="perm">
+							<div class="cap"><span class="a">┌</span><span class="f">─</span>&nbsp;<span class="a">PERMISSION</span>&nbsp; <span class="d">bash wants to run</span><span class="rule"></span><span class="a">┐</span></div>
+							<div>&nbsp;</div>
+							<div>bun test src/date.test.ts</div>
+							<div class="d">{ "command": "bun test src/date.test.ts" }</div>
+							<div class="d">[y] allow once&nbsp; [a] this command&nbsp; [n] deny&nbsp; [e] deny and explain</div>
+							<div class="foot"><span class="a">└─</span><span class="a">─┘</span></div>
+						</div>
 					</div>
-					<div class="tool"><span class="ok">◆</span><span class="nm">bash</span><span class="tg">bun test src/date.test.ts</span><span class="mt">12 pass 0.4s</span></div>
-					<p class="sum">── <span class="d">9.2s</span>, 4 tool calls, <span class="c">$0.02</span> ──</p>
+					<div class="rail right">
+						<div class="pane grow">
+							<div class="cap"><span class="b">┌</span><span class="f">─</span>&nbsp;<strong>CHATS</strong><span class="rule"></span><span class="d">^s</span>&nbsp;<span class="b">┐</span></div>
+							<div><span class="a">✚</span> new chat&nbsp; <span class="d">/clear</span></div>
+							<div><span class="g">◉</span> find why the date parser…</div>
+							<div class="d">no saved chats yet</div>
+							<div class="foot"><span class="b">└─</span><span class="b">─┘</span></div>
+						</div>
+						<div class="pane">
+							<div class="cap"><span class="b">┌</span><span class="f">─</span>&nbsp;<strong>TOKENS</strong><span class="rule"></span><span class="b">┐</span></div>
+							<div><span class="d">in</span> 22.4k&nbsp;&nbsp; <span class="d">out</span> 610</div>
+							<div><span class="d">cache</span> 14.0k <span class="d">read ·</span> 0 <span class="d">write</span></div>
+							<div><span class="b">▅█</span> 37.0k <span class="d">· 2 calls</span></div>
+							<div class="foot"><span class="b">└─</span><span class="b">─┘</span></div>
+						</div>
+						<div class="pane">
+							<div class="cap"><span class="b">┌</span><span class="f">─</span>&nbsp;<strong>COST</strong><span class="rule"></span><span class="b">┐</span></div>
+							<div><strong class="g">$0.02</strong> <span class="d">this session</span></div>
+							<div><span class="d">last turn</span> $0.02</div>
+							<div class="foot"><span class="b">└─</span><span class="b">─┘</span></div>
+						</div>
+					</div>
 				</div>
-				<div class="rail r">
-					<b>activity</b>
-					<div class="row"><span>grep</span><span class="g">done</span></div>
-					<div class="row"><span>read_file</span><span class="g">done</span></div>
-					<div class="row"><span>edit_file</span><span class="g">done</span></div>
-					<div class="row"><span>bash</span><span class="g">done</span></div>
-					<br>
-					<b>changed</b>
-					<div class="row"><span>src/date.ts</span><span><span class="g">+1</span> <span style="color:var(--hud-red)">−1</span></span></div>
-				</div>
+				<div class="tui-status"><span><span><span class="b">■</span> manual</span><span><span class="b">■</span> anthropic/claude-opus-5-5</span><span><span class="b">■</span> ctx 12%</span><span><span class="b">■</span> 37.0k tok</span><span><span class="b">■</span> $0.02</span></span><span class="d">ctrl+s chats · ctrl+b/f2 rails · ctrl+c quit · esc stop</span></div>
 			</div>
-			<div class="prompt" aria-hidden="true"><span class="in"><span>›</span> ask pk anything<i class="cur"></i></span><span>shift+tab <span class="mode">manual</span></span></div>
 		</div>
 	</div>
 </section>
