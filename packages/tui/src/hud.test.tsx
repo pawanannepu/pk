@@ -3,7 +3,7 @@ import { RGBA } from "@opentui/core";
 import { demoId } from "./demo/script.ts";
 import { ICON_BLINK_MS } from "./icon.ts";
 import { PK_BADGE } from "./logo.ts";
-import { at, mountTui, pushSession } from "./test-support.tsx";
+import { at, mountTui, pushSession, TEST_ENV } from "./test-support.tsx";
 import { PALETTE } from "./theme.ts";
 
 const usage = (
@@ -309,6 +309,37 @@ describe("hero (spec 0003 AC-16) and idle (AC-19)", () => {
 			t.setup.renderer.emit("capabilities");
 			await t.advance(10);
 			expect(t.frame()).toContain("\u2580");
+		} finally {
+			t.setup.renderer.destroy();
+		}
+	});
+
+	test("in macOS Terminal the icon is painted cells only, a pixel two cells wide", async () => {
+		const t = await mountTui({
+			width: 100,
+			height: 40,
+			env: { ...TEST_ENV, TERM_PROGRAM: "Apple_Terminal" },
+		});
+		try {
+			Object.defineProperty(t.setup.renderer, "capabilities", {
+				get: () => ({ rgb: true }),
+			});
+			t.setup.renderer.emit("capabilities");
+			await t.advance(10);
+			expect(t.frame()).not.toContain("\u2580");
+			expect(t.frame()).not.toContain("\u2584");
+			expect(t.frame()).toContain(`${PK_BADGE.side} pk ${PK_BADGE.side}`);
+			const knob = RGBA.fromHex(PALETTE.iconKnob.hex);
+			const knobRows = t.setup
+				.captureSpans()
+				.lines.map((line) =>
+					line.spans
+						.filter((s) => s.bg.equals(knob))
+						.reduce((n, s) => n + s.width, 0),
+				)
+				.filter((n) => n > 0);
+			// The knob: 4 pixels wide for two rows, then 2: twice that in cells.
+			expect(knobRows).toEqual([8, 8, 4]);
 		} finally {
 			t.setup.renderer.destroy();
 		}

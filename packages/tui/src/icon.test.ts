@@ -6,9 +6,14 @@ import {
 	ICON_PX_H,
 	ICON_PX_W,
 	ICON_ROWS,
+	ICON_SOLID_COLS,
+	ICON_SOLID_ROWS,
 	type IconLayer,
 	iconCells,
+	iconDrawing,
+	iconDrawingCells,
 	iconFrame,
+	iconSize,
 } from "./icon.ts";
 
 const count = (frame: readonly (readonly IconLayer[])[], layer: IconLayer) =>
@@ -55,5 +60,33 @@ describe("icon", () => {
 				expect(cell.bottom).toBe(frame[y * 2 + 1]?.[x] ?? "none");
 			}
 		}
+	});
+
+	test("solid: a pixel is two cells with the same color top and bottom, 28 by 16", () => {
+		const frame = iconFrame(true);
+		const cells = iconDrawingCells(frame, "solid");
+		expect(cells).toHaveLength(ICON_SOLID_ROWS);
+		expect(ICON_SOLID_ROWS).toBe(16);
+		expect(ICON_SOLID_COLS).toBe(28);
+		for (const [y, row] of cells.entries()) {
+			expect(row).toHaveLength(ICON_SOLID_COLS);
+			for (const [x, cell] of row.entries()) {
+				const pixel = frame[y]?.[Math.floor(x / 2)];
+				expect(cell.top).toBe(pixel ?? "none");
+				expect(cell.bottom).toBe(pixel ?? "none");
+			}
+		}
+		expect(iconDrawingCells(frame, "half")).toEqual(iconCells(frame));
+	});
+
+	test("macOS Terminal draws solid; every other terminal draws half blocks", () => {
+		expect(iconDrawing("Apple_Terminal")).toBe("solid");
+		for (const program of [undefined, "", "iTerm.app", "ghostty", "vscode"])
+			expect(iconDrawing(program)).toBe("half");
+		expect(iconSize("half")).toEqual({ cols: ICON_COLS, rows: ICON_ROWS });
+		expect(iconSize("solid")).toEqual({
+			cols: ICON_SOLID_COLS,
+			rows: ICON_SOLID_ROWS,
+		});
 	});
 });

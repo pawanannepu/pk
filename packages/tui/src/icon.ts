@@ -1,9 +1,16 @@
 /**
  * The hero's icon: pk's mascot, a little red terminal with a knob on top and a dark screen showing a
- * white `>` prompt and a blinking `_` cursor. It is pixel art, 14 by 16 square pixels, drawn two
- * pixels a terminal cell: a cell is one pixel wide and holds an upper half block (`▀`) whose text
- * color is the top pixel and whose background is the bottom one, so the picture is 14 columns by 8
- * rows. Pure.
+ * white `>` prompt and a blinking `_` cursor. It is pixel art, 14 by 16 square pixels, drawn one of
+ * two ways (`IconDrawing`):
+ *
+ * - `half`: two pixels a terminal cell. A cell is one pixel wide and holds an upper half block (`▀`)
+ *   whose text color is the top pixel and whose background is the bottom one, so the picture is 14
+ *   columns by 8 rows.
+ * - `solid`: a pixel is two blank cells side by side painted in its color, 28 columns by 16 rows.
+ *   Only cell backgrounds, so it is exact in terminals that draw block glyphs from the font, where a
+ *   half block lands as a band in the middle of its cell.
+ *
+ * Pure.
  */
 
 /** Which color a pixel is. */
@@ -55,6 +62,39 @@ export const ICON_PX_H = SPRITE.length;
 export const ICON_COLS = ICON_PX_W;
 export const ICON_ROWS = Math.ceil(ICON_PX_H / 2);
 
+/** How the icon draws: two pixels a cell with half blocks, or a pixel as two painted cells. */
+export type IconDrawing = "half" | "solid";
+
+/** The `solid` icon's size in terminal cells: two columns and one row a pixel. */
+export const ICON_SOLID_COLS = ICON_PX_W * 2;
+export const ICON_SOLID_ROWS = ICON_PX_H;
+
+/**
+ * How to draw the icon in this terminal, from `TERM_PROGRAM`. macOS Terminal draws block glyphs from
+ * the font (and its default fonts lack them), so a half block lands as a band in the middle of the
+ * cell and the picture breaks up: there the icon is `solid`. Every other terminal gets `half`. Pure.
+ */
+export function iconDrawing(termProgram: string | undefined): IconDrawing {
+	return termProgram === "Apple_Terminal" ? "solid" : "half";
+}
+
+/** The icon's size in terminal cells for a drawing. Pure. */
+export function iconSize(drawing: IconDrawing): {
+	readonly cols: number;
+	readonly rows: number;
+} {
+	switch (drawing) {
+		case "half":
+			return { cols: ICON_COLS, rows: ICON_ROWS };
+		case "solid":
+			return { cols: ICON_SOLID_COLS, rows: ICON_SOLID_ROWS };
+		default: {
+			const unreachable: never = drawing;
+			return unreachable;
+		}
+	}
+}
+
 /** The cursor blinks on and off this often. */
 export const ICON_BLINK_MS = 500;
 
@@ -92,4 +132,27 @@ export function iconCells(
 		);
 	}
 	return out;
+}
+
+/**
+ * The `solid` drawing's cells: a pixel becomes two cells with that pixel in both halves, so every
+ * cell draws as a blank painted in one color. Pure.
+ */
+export function iconSolidCells(
+	frame: readonly (readonly IconLayer[])[],
+): readonly (readonly IconCell[])[] {
+	return frame.map((row) =>
+		row.flatMap((layer) => {
+			const cell: IconCell = { top: layer, bottom: layer };
+			return [cell, cell];
+		}),
+	);
+}
+
+/** The icon's cells for a drawing. Pure. */
+export function iconDrawingCells(
+	frame: readonly (readonly IconLayer[])[],
+	drawing: IconDrawing,
+): readonly (readonly IconCell[])[] {
+	return drawing === "solid" ? iconSolidCells(frame) : iconCells(frame);
 }

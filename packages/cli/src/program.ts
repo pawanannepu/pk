@@ -1256,6 +1256,7 @@ function terminalEnv(env: Io["env"]): TuiEnv {
 		...pick("LC_ALL"),
 		...pick("LC_CTYPE"),
 		...pick("TMUX"),
+		...pick("TERM_PROGRAM"),
 	};
 }
 

@@ -1,20 +1,25 @@
 import { createMemo, For, Index, Show } from "solid-js";
 import { ASCII_GLYPHS } from "../glyphs.ts";
 import {
-	ICON_COLS,
-	ICON_ROWS,
 	type IconCell,
+	type IconDrawing,
 	type IconLayer,
-	iconCells,
+	iconDrawingCells,
 	iconFrame,
+	iconSize,
 } from "../icon.ts";
 import { PK_BADGE, PK_BADGE_COLS } from "../logo.ts";
 import type { ColorMode } from "../theme.ts";
 import { useHud } from "./context.tsx";
 import { Words } from "./primitives.tsx";
 
-/** Below this transcript region the hero drops the icon and shows only the badge. */
-export const HERO_MIN_ROWS = 17;
+/**
+ * Below this transcript region the hero drops the icon and shows only the badge: the icon, the badge
+ * and the tips with a row between each, plus one spare row. Pure.
+ */
+export function heroMinRows(drawing: IconDrawing): number {
+	return iconSize(drawing).rows + 9;
+}
 export const HERO_MIN_COLS = 48;
 
 /**
@@ -135,17 +140,22 @@ function paintsBackgrounds(mode: ColorMode): boolean {
 /**
  * The hero (AC-16): shown while the transcript is empty. pk's icon, a little red terminal whose `_`
  * cursor blinks (`cursor`), over the pk badge and three tips; only the badge when the region is small,
- * with 16 colors or with colors off (the ASCII art `pk` when the glyphs are ASCII). The icon is drawn two pixels a
- * cell with half blocks (see `cellLook`), 14 columns by 8 rows.
+ * with 16 colors or with colors off (the ASCII art `pk` when the glyphs are ASCII). The icon draws as
+ * `drawing` says (see `cellLook`): two pixels a cell with half blocks, 14 columns by 8 rows, or in
+ * macOS Terminal a pixel as two painted cells, 28 columns by 16 rows.
  */
 export function Hero(props: {
 	width: number;
 	height: number;
 	cursor: boolean;
 	art: boolean;
+	drawing: IconDrawing;
 }) {
 	const hud = useHud();
-	const cells = createMemo(() => iconCells(iconFrame(props.cursor)));
+	const cells = createMemo(() =>
+		iconDrawingCells(iconFrame(props.cursor), props.drawing),
+	);
+	const size = () => iconSize(props.drawing);
 	return (
 		<box
 			flexDirection="column"
@@ -175,7 +185,7 @@ export function Hero(props: {
 					</Show>
 				}
 			>
-				<box flexDirection="column" width={ICON_COLS} height={ICON_ROWS}>
+				<box flexDirection="column" width={size().cols} height={size().rows}>
 					<Index each={cells()}>
 						{(row) => (
 							<text selectable={false} height={1} wrapMode="none">

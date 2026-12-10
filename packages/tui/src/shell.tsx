@@ -56,7 +56,7 @@ import {
 	PERMISSION_GUARD_MS,
 	SPINNER_INTERVAL_MS,
 } from "./hud-constants.ts";
-import { cursorOn, ICON_BLINK_MS } from "./icon.ts";
+import { cursorOn, ICON_BLINK_MS, iconDrawing } from "./icon.ts";
 import { layoutFor, MIN_HEIGHT, MIN_WIDTH, RAIL_GAP } from "./layout.ts";
 import {
 	expandPasteTokens,
@@ -96,7 +96,7 @@ import {
 } from "./ui/explorer.tsx";
 import { Footer } from "./ui/footer.tsx";
 import { Header } from "./ui/header.tsx";
-import { HERO_MIN_COLS, HERO_MIN_ROWS, Hero, TooSmall } from "./ui/hero.tsx";
+import { HERO_MIN_COLS, Hero, heroMinRows, TooSmall } from "./ui/hero.tsx";
 import { InputPanel } from "./ui/input.tsx";
 import { PERMISSION_FIXED_ROWS, PermissionPanel } from "./ui/permission.tsx";
 import { Words } from "./ui/primitives.tsx";
@@ -235,9 +235,10 @@ export function TuiApp(props: { options: TuiOptions; store?: HudStore }) {
 	// show under it (spec 0006 AC-11).
 	const heroVisible = () => !state().hasMessage;
 	const transcriptRows = () => centerHeight() - 3;
+	const heroDrawing = iconDrawing(options.env.TERM_PROGRAM);
 	const artMode = () =>
 		glyphs !== ASCII_GLYPHS &&
-		transcriptRows() >= HERO_MIN_ROWS &&
+		transcriptRows() >= heroMinRows(heroDrawing) &&
 		layout().centerWidth >= HERO_MIN_COLS;
 	const heroShowing = createMemo(() => heroVisible() && artMode());
 	const [heroNow, setHeroNow] = createSignal(clock.now());
@@ -1190,6 +1191,7 @@ export function TuiApp(props: { options: TuiOptions; store?: HudStore }) {
 										height={Math.max(1, transcriptRows())}
 										cursor={cursorOn(heroNow())}
 										art={artMode()}
+										drawing={heroDrawing}
 									/>
 								</box>
 							</Show>

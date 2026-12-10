@@ -116,6 +116,8 @@ export interface TuiEnv {
 	readonly LC_ALL?: string;
 	readonly LC_CTYPE?: string;
 	readonly TMUX?: string;
+	/** The terminal app (`Apple_Terminal` for macOS Terminal), for how the hero icon draws. */
+	readonly TERM_PROGRAM?: string;
 }
 
 /** Why the screen closed. */

@@ -32,7 +32,7 @@ Tokens are named by role, never by hue, so a later theme can change values witho
 | `iconBody` | `#E8302A` | 1 | none | Decoration only: the hero icon's body |
 | `iconShade` | `#A81C18` | 1 | none | Decoration only: the hero icon's shaded right and bottom |
 | `iconBase` | `#7A1210` | 1 | none | Decoration only: the hero icon's base |
-| `iconTip` | `#815413` | 3 | none | Decoration only: the hero icon's amber tip |
+| `iconTip` | `#F8B020` | 3 | none | Decoration only: the hero icon's amber tip |
 | `iconScreen` | `#1A0908` | 0 | none | Decoration only: the hero icon's dark screen |
 | `iconPrompt` | `#FFE3DE` | 15 | none | Decoration only: the hero icon's `>` prompt and blinking `_` cursor |
 | `addBg` | `#0E2A1C` | none | none | Added diff rows (dropped in `16` and `none`) |
@@ -181,13 +181,15 @@ When a rail is too short, whole panels drop from the bottom up (FILES, then PLAN
 
 ## Hero
 
-Until your first message, the center shows the hero: pk's icon (28 columns by 16 rows, `packages/tui/src/icon.ts`; it replaced the black hole of [spec 0041](specs/0041-black-hole-hero.md)), the pk badge, and three dim tips (`type a prompt and press enter`, `ctrl+b hides the side rails`, `hold shift (option on macOS) to select text natively`).
+Until your first message, the center shows the hero: pk's icon (14 columns by 8 rows, or 28 by 16 in macOS Terminal; `packages/tui/src/icon.ts`; it replaced the black hole of [spec 0041](specs/0041-black-hole-hero.md)), the pk badge, and three dim tips (`type a prompt and press enter`, `ctrl+b hides the side rails`, `hold shift (option on macOS) to select text natively`).
 
 - The icon is a little red terminal: a pink knob on top (`iconKnob`), a red body lit at the top left (`iconLight`, `iconBody`) and shaded at the right and bottom (`iconShade`, `iconBase`), an amber tip (`iconTip`), and a dark screen (`iconScreen`) showing a white `>` prompt and `_` cursor (`iconPrompt`).
-- It is pixel art, 14 by 16 square pixels, each drawn as two blank cells painted in the pixel's color: all cell backgrounds, never a block glyph, since terminals leave thin gaps above and below block glyphs. With colors off (`NO_COLOR`) the hero is only the badge.
+- It is pixel art, 14 by 16 square pixels, drawn two pixels a cell: an upper half block (`▀`) whose text color is the top pixel and whose background is the bottom one.
+- macOS Terminal (`TERM_PROGRAM=Apple_Terminal`) draws block glyphs from the font, and its default fonts lack them, so a half block lands as a band in the middle of its cell and the picture breaks up. There each pixel is two blank cells painted in its color instead: only cell backgrounds, never a block glyph, at twice the size.
+- With 16 colors or with colors off (`NO_COLOR`), the hero is only the badge.
 - The cursor blinks every 500 ms on one timer, aligned to the blink, for as long as the hero shows. The hero is gone as soon as you submit a prompt or a message arrives. Notices that come before that (a start warning, the red skip all line) show under it, above the input.
 - The pk badge is a bold `pk` in a small rounded ring (`╭────╮`), 6 columns by 3 rows, in `brand` (a muted red gray), under the icon (`packages/tui/src/logo.ts`; it replaced the block logo of [spec 0044](specs/0044-pk-logo.md)).
-- When the transcript region is under 25 rows or 48 columns, the hero is only the badge with the tips. In ASCII mode it is a six line ASCII art `pk` instead, since the badge uses box drawing glyphs.
+- When the transcript region is under 17 rows (25 in macOS Terminal) or 48 columns, the hero is only the badge with the tips. In ASCII mode it is a six line ASCII art `pk` instead, since the badge uses box drawing glyphs.
 
 ## Transcript items
 

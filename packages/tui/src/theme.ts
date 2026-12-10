@@ -69,7 +69,7 @@ export const PALETTE = {
 	iconBody: { hex: "#E8302A", bg: false, ansi16: 1 },
 	iconShade: { hex: "#A81C18", bg: false, ansi16: 1 },
 	iconBase: { hex: "#7A1210", bg: false, ansi16: 1 },
-	iconTip: { hex: "#815413", bg: false, ansi16: 3 },
+	iconTip: { hex: "#F8B020", bg: false, ansi16: 3 },
 	iconScreen: { hex: "#1A0908", bg: false, ansi16: 0 },
 	iconPrompt: { hex: "#FFE3DE", bg: false, ansi16: 15 },
 	addBg: { hex: "#0E2A1C", bg: true, ansi16: "drop" },
