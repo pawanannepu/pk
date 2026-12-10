@@ -94,8 +94,11 @@ async function runSmoke(
 	options: {
 		durationMs?: number;
 		resize?: boolean;
-		/** Drives the running smoke (keys, signals) while it is up. */
-		during?: (proc: Bun.Subprocess) => Promise<void>;
+		/**
+		 * Drives the running smoke (keys, signals) while it is up. `screenUp` settles once the smoke
+		 * screen has drawn (or the process has exited), so keys never land before raw mode is on.
+		 */
+		during?: (proc: Bun.Subprocess, screenUp: Promise<void>) => Promise<void>;
 	} = {},
 ): Promise<SmokeRun> {
 	const env: Record<string, string> = { TERM: "xterm-256color" };
@@ -103,9 +106,15 @@ async function runSmoke(
 		if (typeof value === "string") env[key] = value;
 	}
 	const chunks: Uint8Array[] = [];
-	// Resize once the smoke screen has drawn, not on a fixed timer: a slow runner (macOS Intel)
-	// can take longer than any fixed delay to start, and a resize before the screen listens is lost.
+	// Resize and send keys once the smoke screen has drawn, not on a fixed timer: a slow runner
+	// (macOS Intel) can take longer than any fixed delay to start. A resize before the screen
+	// listens is lost, and Ctrl+C or Ctrl+Z before raw mode goes to the terminal driver instead.
 	let seen = "";
+	let drawn = false;
+	let markDrawn = () => {};
+	const drawnOnce = new Promise<void>((resolve) => {
+		markDrawn = resolve;
+	});
 	let resizer: ReturnType<typeof setTimeout> | undefined;
 	const proc = Bun.spawn(
 		[binary, "__tui-smoke", "--duration", String(options.durationMs ?? 1000)],
@@ -116,17 +125,22 @@ async function runSmoke(
 				rows: 24,
 				data: (terminal, data) => {
 					chunks.push(data);
-					if (!options.resize || resizer !== undefined) return;
+					if (drawn) return;
 					seen = (seen + Buffer.from(data).toString("utf8")).slice(-4096);
 					if (seen.includes("tui smoke")) {
-						resizer = setTimeout(() => terminal.resize(100, 30), 200);
+						drawn = true;
+						markDrawn();
+						if (options.resize) {
+							resizer = setTimeout(() => terminal.resize(100, 30), 200);
+						}
 					}
 				},
 			},
 		},
 	);
 	const killer = setTimeout(() => proc.kill("SIGKILL"), 15_000);
-	await options.during?.(proc);
+	const screenUp = Promise.race([drawnOnce, proc.exited.then(() => undefined)]);
+	await options.during?.(proc, screenUp);
 	const exitCode = await proc.exited;
 	clearTimeout(resizer);
 	clearTimeout(killer);
@@ -280,8 +294,9 @@ try {
 		{ ...base, PK_HOME: mainHome.home, TMPDIR: writableTmp },
 		{
 			durationMs: 5000,
-			during: async (proc) => {
-				await Bun.sleep(800);
+			during: async (proc, screenUp) => {
+				await screenUp;
+				await Bun.sleep(200); // the key handler attaches just after the first frame
 				proc.terminal?.write("\x03");
 			},
 		},
@@ -296,9 +311,10 @@ try {
 	const suspended = await runSmoke(
 		{ ...base, PK_HOME: mainHome.home, TMPDIR: writableTmp },
 		{
-			durationMs: 1500,
-			during: async (proc) => {
-				await Bun.sleep(800);
+			durationMs: 3000,
+			during: async (proc, screenUp) => {
+				await screenUp;
+				await Bun.sleep(200); // the key handler attaches just after the first frame
 				proc.terminal?.write("\x1a");
 				await Bun.sleep(500);
 				proc.kill("SIGCONT");
