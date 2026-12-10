@@ -6,6 +6,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.1] - 2026-12-10
+
+### Changed
+
+- Faster installs: each release now also ships `.tar.xz` and `.tar.gz` archives. The install script and Homebrew download the `.tar.xz` (about 40 MB on Linux and 28 MB on macOS, instead of 100–120 MB). If `xz` is not installed, the script uses the `.tar.gz`, and if neither archive is there it downloads the plain binary.
+- The install script shows a progress bar with percentage, speed and time left, plus a status line for each step. A connect timeout stops downloads from hanging on an unreachable server.
+- Homebrew installs use the same connect timeout and print next steps after installing.
+- On Windows (WSL), the install script says it is running under WSL 2 and stops early with a fix on WSL 1 or on Ubuntu older than 22.04. When your shell already adds `~/.local/bin` to PATH, it tells you to open a new terminal instead of asking you to edit your profile.
+
 ## [1.0.0] - 2026-12-09
 
 ### Added
