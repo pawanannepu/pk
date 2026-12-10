@@ -271,16 +271,53 @@ detect_asset() {
 		if [ -f /etc/alpine-release ] || (ldd --version 2>&1 | grep -qi musl); then
 			die "musl based Linux (such as Alpine) is not supported. pk needs glibc 2.35 or later."
 		fi
+		# WSL 1 reports a kernel release with a capital "Microsoft" (WSL 2: "microsoft-standard-WSL2").
+		case "$(kernel_release)" in
+		*Microsoft*)
+			die "pk needs WSL 2, and this is WSL 1. In PowerShell, run: wsl --set-version ${WSL_DISTRO_NAME:-Ubuntu} 2
+    then open ${WSL_DISTRO_NAME:-Ubuntu} again and rerun this command."
+			;;
+		esac
+		check_glibc
 	fi
 	printf 'pk-%s-%s' "$os" "$cpu"
+}
+
+kernel_release() {
+	cat /proc/sys/kernel/osrelease 2>/dev/null || uname -r
+}
+
+is_wsl() {
+	case "$(kernel_release)" in
+	*microsoft* | *Microsoft*) return 0 ;;
+	esac
+	[ -n "${WSL_DISTRO_NAME:-}" ]
+}
+
+# pk's Linux builds need glibc 2.35 or later (Ubuntu 22.04, Debian 12, Fedora 36 and newer).
+check_glibc() {
+	cg_v=$(getconf GNU_LIBC_VERSION 2>/dev/null | awk '{ print $2 }')
+	[ -n "$cg_v" ] || cg_v=$(ldd --version 2>/dev/null | awk 'NR == 1 { print $NF }')
+	cg_major=${cg_v%%.*}
+	cg_minor=${cg_v#*.}
+	cg_minor=${cg_minor%%.*}
+	case "$cg_major$cg_minor" in '' | *[!0-9]*) return 0 ;; esac
+	if [ "$cg_major" -lt 2 ] || { [ "$cg_major" -eq 2 ] && [ "$cg_minor" -lt 35 ]; }; then
+		if is_wsl; then
+			die "pk needs glibc 2.35 or later (Ubuntu 22.04 or newer), and this system has $cg_v.
+    Upgrade with: sudo do-release-upgrade
+    or, in PowerShell, install a newer Ubuntu: wsl --install -d Ubuntu-24.04"
+		fi
+		die "pk needs glibc 2.35 or later (such as Ubuntu 22.04, Debian 12 or Fedora 36), and this system has $cg_v."
+	fi
 }
 
 describe_asset() {
 	case "$1" in
 	pk-darwin-arm64) printf 'macOS, Apple silicon' ;;
 	pk-darwin-x64) printf 'macOS, Intel' ;;
-	pk-linux-arm64) printf 'Linux, arm64' ;;
-	pk-linux-x64) printf 'Linux, x86_64' ;;
+	pk-linux-arm64) if is_wsl; then printf 'Windows (WSL 2), arm64'; else printf 'Linux, arm64'; fi ;;
+	pk-linux-x64) if is_wsl; then printf 'Windows (WSL 2), x86_64'; else printf 'Linux, x86_64'; fi ;;
 	*) printf '%s' "$1" ;;
 	esac
 }
@@ -344,21 +381,48 @@ sha256_of() {
 	fi
 }
 
-# The line that puts INSTALL_DIR on PATH, and the shell profile it belongs in.
+# Whether one of the shell's startup files already puts INSTALL_DIR on PATH. Stock Ubuntu (and so
+# WSL) adds ~/.local/bin in ~/.profile whenever that folder exists, which a new terminal picks up.
+profile_has_dir() {
+	case "$INSTALL_DIR" in
+	"$HOME/.local/bin") pd_pattern='\.local/bin' ;;
+	*) pd_pattern=$(printf '%s' "$INSTALL_DIR" | sed 's/[][\.*^$]/\\&/g') ;;
+	esac
+	for pd_file in "$@"; do
+		if [ -f "$pd_file" ] && grep -q "$pd_pattern" "$pd_file" 2>/dev/null; then return 0; fi
+	done
+	return 1
+}
+
+# Tells the user how to get INSTALL_DIR on PATH: a new terminal when the profile already handles it,
+# otherwise the line to add and the profile it belongs in.
 path_hint() {
+	ph_line="export PATH=\"$INSTALL_DIR:\$PATH\""
 	case "$(basename "${SHELL:-sh}")" in
-	zsh) ph_rc="$HOME/.zshrc" ph_line="export PATH=\"$INSTALL_DIR:\$PATH\"" ;;
+	zsh) ph_rc="$HOME/.zshrc" ph_reads="$HOME/.zshrc $HOME/.zprofile $HOME/.zshenv" ;;
 	bash)
+		if [ -f "$HOME/.bash_profile" ]; then ph_login="$HOME/.bash_profile"; else ph_login="$HOME/.profile"; fi
 		if [ "$(uname -s)" = Darwin ]; then ph_rc="$HOME/.bash_profile"; else ph_rc="$HOME/.bashrc"; fi
-		ph_line="export PATH=\"$INSTALL_DIR:\$PATH\""
+		ph_reads="$HOME/.bashrc $ph_login"
 		;;
-	fish) ph_rc="$HOME/.config/fish/config.fish" ph_line="fish_add_path $INSTALL_DIR" ;;
-	*) ph_rc="$HOME/.profile" ph_line="export PATH=\"$INSTALL_DIR:\$PATH\"" ;;
+	fish)
+		ph_rc="$HOME/.config/fish/config.fish" ph_reads="$ph_rc"
+		ph_line="fish_add_path $INSTALL_DIR"
+		;;
+	*) ph_rc="$HOME/.profile" ph_reads="$HOME/.profile" ;;
 	esac
 	say ""
-	printf '  %s%s%s %s is not on your PATH yet. Add it with:\n' "$YELLOW" "$WARN" "$RESET" "$(tilde "$INSTALL_DIR")" >&2
-	printf "      %secho '%s' >> %s%s\n" "$CYAN" "$ph_line" "$(tilde "$ph_rc")" "$RESET" >&2
-	say "    then open a new terminal."
+	# shellcheck disable=SC2086
+	if profile_has_dir $ph_reads; then
+		printf '  %s%s%s Open a new terminal to use pk %s(your shell profile already adds %s to PATH)%s,\n' \
+			"$YELLOW" "$WARN" "$RESET" "$DIM" "$(tilde "$INSTALL_DIR")" "$RESET" >&2
+		say "    or run this to use it in this one:"
+		printf '      %s%s%s\n' "$CYAN" "$ph_line" "$RESET" >&2
+	else
+		printf '  %s%s%s %s is not on your PATH yet. Add it with:\n' "$YELLOW" "$WARN" "$RESET" "$(tilde "$INSTALL_DIR")" >&2
+		printf "      %secho '%s' >> %s%s\n" "$CYAN" "$ph_line" "$(tilde "$ph_rc")" "$RESET" >&2
+		say "    then open a new terminal."
+	fi
 }
 
 # ---- main ---------------------------------------------------------------------------------------
@@ -443,6 +507,12 @@ main() {
 		step "Reinstalled" "$where ${DIM}(${current:-$VERSION})${RESET}"
 	else
 		step "Installed" "$where ${DIM}(${current:-$VERSION})${RESET}"
+	fi
+
+	if [ -z "$current" ]; then
+		say ""
+		printf '  %s%s%s pk was installed but did not start. Run %s%s --version%s to see why.\n' \
+			"$YELLOW" "$WARN" "$RESET" "$CYAN" "$where" "$RESET" >&2
 	fi
 
 	case ":$PATH:" in
