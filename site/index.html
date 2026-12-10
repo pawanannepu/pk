@@ -166,7 +166,9 @@ h2 { font: 400 55px/1.02 var(--pixel); letter-spacing: -0.03em; margin: 0; }
 .perm > div:not(.cap):not(.foot) { padding: 0 3ch; overflow: hidden; text-overflow: ellipsis; }
 .perm .cap .a { font-weight: 600; }
 .tui-status { display: flex; justify-content: space-between; gap: 2ch; overflow: hidden; }
+.tui-status > span:first-child { flex: none; }
 .tui-status > span:first-child span { margin-right: 2ch; }
+.tui-status > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 
 /* Steps */
 .steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-top: 1.5px solid var(--ink); }
@@ -245,6 +247,17 @@ footer .wrap { display: flex; justify-content: space-between; padding-top: 22px;
 footer nav { display: flex; gap: 22px; }
 footer a { text-decoration: none; } footer a:hover { color: var(--paper-hi); }
 
+@media (max-width: 1260px) {
+	/* Like pk in a narrower window: the left rail goes first. */
+	.tui-body { grid-template-columns: minmax(0, 1fr) 29ch; }
+	.tui-body .rail.left { display: none; }
+}
+@media (max-width: 420px) {
+	table { font-size: 14.5px; }
+	td.code { width: 42%; font-size: 13px; overflow-wrap: break-word; }
+	td code { white-space: normal; overflow-wrap: break-word; }
+	th, td { padding-right: 10px; }
+}
 @media (max-width: 980px) {
 	.hero .wrap, .s-head, .prov, .two, .cmd-cols, .plat, .end .wrap { grid-template-columns: minmax(0, 1fr); gap: 40px; }
 	.hero .wrap { padding-top: 40px; padding-bottom: 56px; }
