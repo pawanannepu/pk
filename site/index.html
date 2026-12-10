@@ -3,486 +3,867 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>pk · an open source AI coding agent for your terminal</title>
-<meta name="description" content="pk is an open source AI coding agent for the terminal. One binary for macOS and Linux that reads, edits and runs your code with any model provider, and asks before anything risky.">
-<meta name="theme-color" content="#07080A">
-<meta property="og:title" content="pk · an open source AI coding agent for your terminal">
-<meta property="og:description" content="One binary for macOS, Linux and WSL. Works with Anthropic, OpenAI, Gemini, OpenRouter, local models and more.">
+<title>pk, a coding agent for your terminal</title>
+<meta name="description" content="pk is an open source AI coding agent for the terminal. It reads your project, edits files and runs commands, and asks before anything risky. One binary for macOS, Linux and Windows through WSL.">
+<meta name="theme-color" content="#ecede7">
+<meta property="og:title" content="pk, a coding agent for your terminal">
+<meta property="og:description" content="An open source coding agent in one binary. Use any of eleven providers, including local models through Ollama or LM Studio.">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://pawanannepu.github.io/pk/">
 <link rel="canonical" href="https://pawanannepu.github.io/pk/">
 <link rel="icon" type="image/svg+xml" href="favicon.svg">
+<link rel="preload" href="fonts/DepartureMono-Regular.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;1,400&display=swap" rel="stylesheet">
 <style>
+@font-face { font-family: "Departure Mono"; src: url(fonts/DepartureMono-Regular.woff2) format("woff2"); font-display: block; }
 :root {
-	--bg: #07080a;
-	--panel: #0e1014;
-	--panel-2: #14171c;
-	--line: #23272f;
-	--ink: #e4e6ea;
-	--muted: #8c919a;
-	--dim: #5d626b;
-	--red: #ff5a4a;
-	--red-deep: #e8302a;
-	--blush: #ffe3de;
-	--green: #5fd38d;
-	--amber: #f2b84b;
-	--blue: #5ec4e8;
-	--radius: 6px;
-	--wrap: 1120px;
-	--pad: clamp(20px, 5vw, 48px);
-	--sans: ui-sans-serif, -apple-system, "Segoe UI", Inter, Roboto, "Helvetica Neue", Arial, sans-serif;
-	--mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, "Liberation Mono", monospace;
+	--paper: #ecede7;
+	--paper-hi: #f5f6f1;
+	--ink: #1c2647;
+	--ink-2: #4a5373;
+	--ink-3: #7a8096;
+	--rule: #c8cac1;
+	--red: #e8402f;
+	--red-text: #c42d1e;
+	--blue: #3352a8;
+	--hud: #07080a;
+	--hud-surface: #0d0f12;
+	--hud-line: #3d424a;
+	--hud-text: #e4e6ea;
+	--hud-dim: #8c919a;
+	--hud-amber: #f2a93b;
+	--hud-green: #4cc38a;
+	--hud-red: #e5534b;
+	--hud-accent: #5ec4e8;
+	--hud-pink: #f38ba8;
+	--wrap: 1200px;
+	--pad: clamp(20px, 4vw, 48px);
+	--pixel: "Departure Mono", ui-monospace, monospace;
+	--sans: "IBM Plex Sans", system-ui, sans-serif;
+	--mono: "IBM Plex Mono", ui-monospace, monospace;
 }
 * { box-sizing: border-box; }
-html { scroll-behavior: smooth; scroll-padding-top: 76px; }
-@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
-body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.6 var(--sans); -webkit-font-smoothing: antialiased; }
+html { scroll-behavior: smooth; }
+body { margin: 0; background: var(--paper); color: var(--ink); font: 17px/1.6 var(--sans); -webkit-font-smoothing: antialiased; }
 a { color: inherit; }
-code, kbd, pre { font-family: var(--mono); }
-.wrap { width: 100%; max-width: calc(var(--wrap) + 2 * var(--pad)); margin: 0 auto; padding: 0 var(--pad); }
-.skip { position: absolute; left: 12px; top: -60px; background: var(--blush); color: #1a0908; padding: 10px 14px; border-radius: var(--radius); z-index: 20; font-weight: 600; }
+code, pre { font-family: var(--mono); }
+:focus-visible { outline: 2px solid var(--red); outline-offset: 3px; }
+html { scroll-padding-top: 16px; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+.skip { position: absolute; left: 12px; top: -60px; z-index: 20; background: var(--ink); color: var(--paper-hi); padding: 10px 14px; font-weight: 600; text-decoration: none; }
 .skip:focus { top: 12px; }
-:focus-visible { outline: 2px solid var(--red); outline-offset: 3px; border-radius: 4px; }
+.wrap { max-width: calc(var(--wrap) + 2 * var(--pad)); margin: 0 auto; padding: 0 var(--pad); }
+canvas.dither { display: block; width: 100%; height: 100%; image-rendering: pixelated; }
 
 /* Header */
-header.top { position: sticky; top: 0; z-index: 10; background: rgba(7, 8, 10, 0.86); backdrop-filter: blur(10px); border-bottom: 1px solid var(--line); }
-header.top .wrap { display: flex; align-items: center; justify-content: space-between; height: 60px; gap: 16px; }
-.brand { display: flex; align-items: center; gap: 10px; text-decoration: none; font-family: var(--mono); font-weight: 700; font-size: 18px; }
-.brand svg { width: 22px; height: auto; display: block; }
-nav.links { display: flex; align-items: center; gap: 4px; }
-nav.links a { text-decoration: none; color: var(--muted); font-size: 14px; padding: 10px 10px; border-radius: var(--radius); transition: color .15s, background .15s; }
-nav.links a:hover { color: var(--ink); background: var(--panel-2); }
-nav.links a.gh { color: var(--ink); border: 1px solid var(--line); margin-left: 6px; display: inline-flex; align-items: center; gap: 8px; }
-nav.links a.gh svg { width: 16px; height: 16px; }
-@media (max-width: 860px) { nav.links a:not(.gh) { display: none; } }
+.top { border-bottom: 1px solid var(--rule); }
+.top .wrap { display: flex; align-items: center; justify-content: space-between; height: 72px; }
+.brand { display: flex; align-items: center; gap: 12px; text-decoration: none; font: 26px/1 var(--pixel); letter-spacing: -0.01em; }
+.brand svg { width: 24px; height: auto; display: block; }
+.top nav { display: flex; gap: 28px; align-items: center; font-size: 15px; }
+.top nav a { text-decoration: none; color: var(--ink-2); }
+.top nav a:hover { color: var(--ink); text-decoration: underline; text-underline-offset: 4px; }
+.top nav .gh { color: var(--ink); display: inline-flex; gap: 8px; align-items: center; border: 1.5px solid var(--ink); padding: 7px 14px; }
+.top nav .gh:hover { background: var(--ink); color: var(--paper); text-decoration: none; }
+.top nav .gh svg { width: 16px; height: 16px; }
+.top nav .gh .n { font-family: var(--mono); font-size: 13px; color: inherit; opacity: .7; }
+@media (max-width: 900px) { .top nav a:not(.gh) { display: none; } }
 
 /* Hero */
-.hero { padding: clamp(48px, 8vw, 96px) 0 clamp(56px, 8vw, 88px); border-bottom: 1px solid var(--line); }
-.hero .wrap { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.08fr); gap: clamp(32px, 5vw, 64px); align-items: center; }
-@media (max-width: 980px) { .hero .wrap { grid-template-columns: minmax(0, 1fr); } }
-.eyebrow { font-family: var(--mono); font-size: 13px; color: var(--red); letter-spacing: .02em; margin: 0 0 16px; }
-h1 { font-size: clamp(36px, 5.2vw, 58px); line-height: 1.05; letter-spacing: -0.025em; margin: 0 0 20px; font-weight: 700; }
-h1 span { color: var(--muted); }
-.lede { color: var(--muted); font-size: 18px; max-width: 34em; margin: 0 0 28px; }
-.lede strong { color: var(--ink); font-weight: 600; }
-[data-enter] { animation: enter .7s cubic-bezier(.2, .7, .2, 1) both; }
-[data-enter="2"] { animation-delay: .12s; }
-@media (prefers-reduced-motion: reduce) { [data-enter], .caret, .cur { animation: none; } .copy, .btn, .card, .tabs button, nav.links a { transition: none; } }
-@keyframes enter { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+.hero .wrap { display: grid; grid-template-columns: minmax(0, 1.12fr) minmax(0, 0.88fr); gap: 64px; padding-top: 72px; padding-bottom: 88px; align-items: stretch; }
+.hero-text { display: flex; flex-direction: column; justify-content: center; }
+h1 { font: 400 70px/1.02 var(--pixel); letter-spacing: -0.035em; margin: 0 0 32px; color: var(--ink); }
+.lede { font-size: 21px; line-height: 1.55; color: var(--ink-2); max-width: 30em; margin: 0 0 40px; }
+.lede b { color: var(--ink); font-weight: 600; }
+.hero-art { position: relative; min-height: 640px; border: 1.5px solid var(--ink); background: var(--paper-hi); }
+.hero-art canvas { position: absolute; inset: 0; }
+.hero-art figcaption { position: absolute; left: 14px; bottom: 12px; font: 13px var(--mono); color: var(--paper-hi); mix-blend-mode: normal; }
 
-/* Install tabs */
-.install { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
-.tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--line); padding: 0 8px; overflow-x: auto; scrollbar-width: none; }
-.tabs button { appearance: none; background: none; border: 0; color: var(--muted); font: 500 14px var(--sans); padding: 14px 12px 12px; min-height: 44px; cursor: pointer; border-bottom: 2px solid transparent; white-space: nowrap; transition: color .15s, border-color .15s; }
-.tabs button:hover { color: var(--ink); }
-.tabs button[aria-selected="true"] { color: var(--blush); border-bottom-color: var(--red); }
-.panel { padding: 18px 18px 20px; }
-@media (max-width: 560px) { .tabs .rec { display: none; } .tabs button { padding: 14px 10px 12px; } }
-.panel[hidden] { display: none; }
-.panel p { margin: 0 0 10px; color: var(--muted); font-size: 14px; }
-.panel p.os { color: var(--ink); font-weight: 600; font-size: 15px; }
-.cmd { display: flex; align-items: center; gap: 12px; background: var(--bg); border: 1px solid var(--line); border-radius: var(--radius); padding: 6px 6px 6px 14px; margin: 0 0 12px; }
-.cmd code { flex: 1; min-width: 0; white-space: normal; overflow-wrap: anywhere; font-size: 14px; line-height: 1.5; color: var(--ink); padding: 7px 0; }
-.cmd code .p { color: var(--dim); user-select: none; }
-.cmd code .k { color: #e5d49a; }
-.cmd code .f { color: var(--blue); }
-.cmd code .u { color: #f0a18e; }
-.copy { appearance: none; flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 44px; height: 36px; padding: 0 10px; border-radius: 5px; border: 1px solid var(--line); background: var(--panel-2); color: var(--muted); font: 500 13px var(--sans); cursor: pointer; transition: color .15s, background .15s, transform .08s; }
-.copy:hover { color: var(--ink); background: #1b1f26; }
-.copy:active { transform: translateY(1px) scale(.97); }
-.copy.done { color: var(--green); }
-.copy svg { width: 16px; height: 16px; }
-.panel p.note, .card p.note { font-size: 13px; }
-.note code, p code, li code, td code { font-size: .92em; background: var(--panel-2); border: 1px solid var(--line); padding: 1px 5px; border-radius: 4px; color: var(--blush); }
+/* Install */
+.install { border: 1.5px solid var(--ink); background: var(--paper-hi); }
+.tabs { display: flex; border-bottom: 1.5px solid var(--ink); }
+.tabs button { appearance: none; border: 0; background: none; font: 500 15px var(--sans); color: var(--ink-2); padding: 13px 18px; cursor: pointer; border-right: 1px solid var(--rule); }
+.tabs button[aria-selected="true"] { background: var(--ink); color: var(--paper-hi); }
+.cmdline { display: flex; align-items: center; gap: 16px; padding: 18px 18px 18px 20px; }
+.cmdline code { flex: 1; font-size: 16px; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cmdline code .p { color: var(--red); user-select: none; }
+.cmdline code .u { color: var(--blue); }
+.copy { appearance: none; border: 1.5px solid var(--ink); background: var(--paper); font: 500 14px var(--sans); color: var(--ink); padding: 8px 14px; cursor: pointer; }
+.copy:hover { background: var(--ink); color: var(--paper-hi); }
+.install-note { font-size: 14px; color: var(--ink-3); margin: 14px 0 0; }
+.install-note code { font-size: 13px; color: var(--ink-2); }
+.install-note[hidden], .panel[hidden] { display: none; }
+.panel .step-label { margin: 0; padding: 14px 20px 0; font-size: 14px; color: var(--ink-2); }
+.panel .step-label + .cmdline { padding-top: 10px; }
+.panel .cmdline + .step-label { border-top: 1px solid var(--rule); }
+.copy.done { background: var(--ink); color: var(--paper-hi); }
+.hero-meta { display: flex; gap: 28px; margin-top: 36px; font-size: 14px; color: var(--ink-2); }
+.hero-meta span { display: flex; align-items: center; gap: 8px; }
+.hero-meta i { width: 8px; height: 8px; background: var(--red); display: inline-block; }
+.hero-meta span:nth-child(2) i { background: var(--blue); }
+.hero-meta span:nth-child(3) i { background: var(--ink); }
 
-/* Terminal frame: pk's own screen */
-.term { background: #0a0b0d; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; box-shadow: 0 30px 80px -30px rgba(232, 48, 42, .25), 0 0 0 1px rgba(255, 255, 255, .02); font: 13px/1.55 var(--mono); }
-.term .bar { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--line); background: var(--panel); }
-.term .bar i { width: 11px; height: 11px; border-radius: 50%; background: #2a2e36; display: block; }
-.term .bar span { margin-left: 8px; color: var(--dim); font-size: 12px; }
-.screen { padding: 14px 16px 10px; min-height: 380px; display: flex; flex-direction: column; gap: 6px; }
-.screen .hd { display: flex; justify-content: space-between; color: var(--dim); border-bottom: 1px solid var(--line); padding-bottom: 8px; margin-bottom: 6px; }
-.screen .hd b { color: var(--ink); }
-.screen .hd em { font-style: normal; color: var(--green); }
-.ln { white-space: pre-wrap; word-break: break-word; }
-.you { color: var(--ink); border-left: 2px solid var(--red); padding-left: 10px; }
-.say { color: #c9ccd2; padding-left: 12px; }
-.tool { color: var(--muted); padding-left: 12px; display: flex; justify-content: space-between; gap: 12px; }
-.tool b { color: var(--blue); font-weight: 400; }
-.tool .ok { color: var(--dim); white-space: nowrap; }
-.diff { margin: 2px 0 2px 12px; border: 1px solid var(--line); border-radius: 5px; overflow: hidden; }
-.diff div { padding: 0 10px; white-space: pre; overflow-x: auto; }
-.diff .del { background: rgba(232, 48, 42, .14); color: #ff9d92; }
-.diff .add { background: rgba(95, 211, 141, .12); color: #8fe3b1; }
-.ask { margin: 4px 0 2px 12px; border: 1px solid #5a3a14; background: rgba(242, 184, 75, .06); border-radius: 5px; padding: 6px 10px; color: var(--amber); }
-.ask span { color: var(--muted); }
-.end { color: var(--dim); text-align: center; padding-top: 2px; }
-.input { margin-top: auto; border: 1px solid var(--line); border-radius: 5px; padding: 6px 10px; color: var(--dim); }
-.input::before { content: "› "; color: var(--muted); }
-.status { display: flex; gap: 14px; flex-wrap: nowrap; overflow: hidden; white-space: nowrap; color: var(--muted); font-size: 12px; padding-top: 6px; }
-.status span::before { content: "■ "; color: var(--dim); }
-.status .m::before { color: var(--blue); }
-.caret { display: inline-block; width: .6em; height: 1.05em; background: var(--muted); vertical-align: -2px; animation: blink 1.1s steps(1) infinite; }
-@keyframes blink { 50% { opacity: 0; } }
+/* Section scaffolding */
+section.s { padding: 120px 0; border-top: 1px solid var(--rule); }
+.s-head { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 64px; align-items: end; margin-bottom: 64px; }
+h2 { font: 400 55px/1.02 var(--pixel); letter-spacing: -0.03em; margin: 0; }
+.s-head p { margin: 0; font-size: 18px; color: var(--ink-2); max-width: 34em; }
+.s-head p code, td code, .mode p code { font-size: 0.88em; background: rgba(28, 38, 71, .07); padding: 1px 5px; color: var(--ink); }
 
-/* Sections */
-main > section { padding: clamp(64px, 9vw, 112px) 0; border-bottom: 1px solid var(--line); }
-h2 { font-size: clamp(28px, 3.4vw, 40px); line-height: 1.12; letter-spacing: -0.02em; margin: 0 0 14px; }
-.sub { color: var(--muted); font-size: 17px; max-width: 40em; margin: 0 0 40px; }
-h3 { font-size: 18px; margin: 0 0 8px; letter-spacing: -0.005em; }
+/* Terminal showcase */
+.show { position: relative; padding: 0 0 0; border-top: 1px solid var(--rule); }
+.show-bg { position: absolute; left: 0; right: 0; top: 0; height: 100%; }
+.show { padding-top: 112px; }
+.show-bg { top: 330px; height: auto; bottom: 0; }
+.show .wrap { position: relative; padding-bottom: 112px; }
+.show-cap { display: flex; justify-content: space-between; align-items: flex-end; margin-bottom: 56px; }
+.show-cap p { margin: 0; max-width: 26em; font-size: 18px; color: var(--ink-2); }
 
-.steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; counter-reset: step; }
-@media (max-width: 900px) { .steps { grid-template-columns: minmax(0, 1fr); } }
-.card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 22px; transition: border-color .2s, transform .2s; }
-.card:hover { border-color: #343944; }
-.steps .card::before { counter-increment: step; content: "0" counter(step); display: block; font-family: var(--mono); color: var(--red); font-size: 13px; margin-bottom: 10px; }
-.card p { color: var(--muted); margin: 0 0 14px; font-size: 15px; }
-.card .cmd { margin: 0; }
+.term { background: var(--hud); color: var(--hud-text); font: 14.5px/1.7 var(--mono); border: 1px solid #000; max-width: 1040px; margin: 0 auto; }
+.term-bar { display: flex; align-items: center; justify-content: space-between; padding: 10px 16px; border-bottom: 1px solid #1b1e24; color: var(--hud-dim); font-size: 12.5px; }
+.term-bar .dots { display: flex; gap: 7px; }
+.term-bar .dots i { width: 11px; height: 11px; border-radius: 50%; background: #2a2e35; display: block; }
+.hud { display: grid; grid-template-columns: 200px minmax(0, 1fr) 200px; min-height: 540px; }
+.rail { padding: 18px 16px; color: var(--hud-dim); font-size: 12.5px; line-height: 1.9; }
+.rail.l { border-right: 1px solid #1b1e24; }
+.rail.r { border-left: 1px solid #1b1e24; }
+.rail b { color: var(--hud-text); font-weight: 600; display: block; margin-bottom: 4px; }
+.rail .g { color: var(--hud-green); }
+.rail .a { color: var(--hud-amber); }
+.rail .row { display: flex; justify-content: space-between; }
+.rail .meter { height: 4px; background: #1b1e24; margin: 6px 0 14px; }
+.rail .meter i { display: block; height: 100%; width: 4%; background: var(--hud-accent); }
+.convo { padding: 18px 26px; }
+.you { border-left: 2px solid var(--hud-accent); padding-left: 12px; margin: 0 0 18px; font-weight: 600; }
+.you span { color: var(--hud-accent); margin-right: 6px; }
+.tool { margin: 0 0 6px; }
+.tool .ok { color: var(--hud-green); }
+.tool .wait { color: var(--hud-amber); }
+.tool .nm { font-weight: 600; margin: 0 8px; }
+.tool .tg { color: var(--hud-dim); }
+.tool .mt { color: var(--hud-dim); float: right; }
+.say { color: var(--hud-text); margin: 14px 0 14px; max-width: 58ch; }
+.diff { margin: 4px 0 14px 20px; font-size: 13.5px; }
+.diff div { padding: 0 10px; }
+.diff .rm { background: #2d1214; color: #f1b3ae; }
+.diff .ad { background: #0e2a1c; color: #a9e6c5; }
+.ask { border: 1px solid var(--hud-amber); padding: 10px 14px; margin: 10px 0 14px; position: relative; }
+.ask b { color: var(--hud-amber); font-weight: 600; }
+.ask .keys { color: var(--hud-dim); margin-top: 4px; }
+.ask .keys span { color: var(--hud-text); }
+.sum { color: var(--hud-dim); margin-top: 14px; }
+.sum .d { color: var(--hud-accent); } .sum .c { color: var(--hud-pink); }
+.prompt { border-top: 1px solid #1b1e24; padding: 12px 26px; display: flex; justify-content: space-between; color: var(--hud-dim); font-size: 13px; }
+.prompt .in { color: var(--hud-text); }
+.prompt .in span { color: var(--hud-accent); }
+.prompt .mode { color: var(--hud-text); }
+.cur { display: inline-block; width: 8px; height: 16px; background: var(--hud-text); vertical-align: -3px; margin-left: 2px; }
 
-.split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; }
-@media (max-width: 900px) { .split { grid-template-columns: minmax(0, 1fr); } }
+/* Steps */
+.steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-top: 1.5px solid var(--ink); }
+.step { padding: 0 32px 0 0; display: flex; flex-direction: column; }
+.step + .step { padding-left: 32px; border-left: 1px solid var(--rule); }
+.step .art { height: 240px; margin: 8px -8px 0; }
+.step .num { font: 22px/1 var(--pixel); color: var(--red); display: block; padding-top: 8px; margin-bottom: 14px; }
+.step h3 { font: 600 22px/1.25 var(--sans); margin: 0 0 10px; letter-spacing: -0.01em; }
+.step p { margin: 0 0 20px; color: var(--ink-2); font-size: 16px; }
+.step pre { margin: auto 0 0; background: var(--ink); color: var(--paper-hi); padding: 14px 16px; font-size: 14px; overflow-x: auto; }
+.step pre .p { color: #8d97c0; user-select: none; }
+.step pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 
-table { width: 100%; border-collapse: collapse; font-size: 15px; }
-th { text-align: left; font-weight: 600; color: var(--muted); font-size: 13px; text-transform: none; padding: 0 12px 10px 0; border-bottom: 1px solid var(--line); }
-td { padding: 11px 12px 11px 0; border-bottom: 1px solid #191c22; vertical-align: top; color: #c9ccd2; }
-tr:last-child td { border-bottom: 0; }
-td:first-child { white-space: nowrap; }
+/* Providers */
+.prov { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 48px; align-items: start; }
+.prov-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-top: 1.5px solid var(--ink); border-left: 1px solid var(--rule); }
+.prov-grid div { padding: 20px 18px 18px; border-right: 1px solid var(--rule); border-bottom: 1px solid var(--rule); }
+.prov-grid b { display: block; font-weight: 600; font-size: 18px; margin-bottom: 4px; }
+.prov-grid code { font-size: 12.5px; color: var(--ink-3); }
+.prov-grid .local b::after { content: ""; display: inline-block; width: 7px; height: 7px; background: var(--blue); margin-left: 8px; vertical-align: 3px; }
+.prov-grid .yours { background: var(--ink); color: var(--paper-hi); }
+.prov-grid .yours code { color: #aab3d6; }
+.json { background: var(--hud); color: var(--hud-text); padding: 22px 24px; font: 14px/1.75 var(--mono); margin: 0; white-space: pre; overflow-x: auto; }
+.json .c { color: #6f7581; } .json .k { color: var(--hud-accent); } .json .s { color: #e5d49a; }
+.prov-side p { font-size: 16px; color: var(--ink-2); margin: 0 0 20px; }
+.legend { display: flex; gap: 8px; align-items: center; font-size: 14px; color: var(--ink-3); margin-top: 16px; }
+.legend i { width: 7px; height: 7px; background: var(--blue); display: inline-block; }
+
+/* Permissions */
+.scale { position: relative; height: 96px; border: 1.5px solid var(--ink); }
+.modes { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.mode { padding: 22px 22px 0 0; position: relative; }
+.mode + .mode { padding-left: 22px; border-left: 1px solid var(--rule); }
+.mode .tick { position: absolute; top: 0; left: 0; width: 1.5px; height: 18px; background: var(--ink); }
+.mode + .mode .tick { left: -1px; }
+.mode h3 { font: 400 22px/1.1 var(--pixel); margin: 6px 0 10px; letter-spacing: -0.01em; }
+.mode p { margin: 0; font-size: 15px; color: var(--ink-2); }
+.mode .who { font: 13px var(--mono); color: var(--ink-3); margin-top: 14px; display: block; }
+.mode.def h3 { color: var(--blue); }
+.mode.danger h3 { color: var(--red-text); }
+.scale-ends { display: flex; justify-content: space-between; font-size: 14px; color: var(--ink-3); margin: 0 0 10px; }
+
+/* Headless + commands */
+.two { display: grid; grid-template-columns: minmax(0, 6fr) minmax(0, 5fr); gap: 56px; align-items: start; }
+pre.sh { background: var(--hud); color: var(--hud-text); padding: 24px 26px; font: 14.5px/1.8 var(--mono); margin: 0; overflow-x: auto; }
+pre.sh .c { color: #6f7581; } pre.sh .p { color: var(--hud-dim); user-select: none; } pre.sh .f { color: var(--hud-accent); } pre.sh .s { color: #e5d49a; }
+table { width: 100%; border-collapse: collapse; font-size: 15.5px; }
+th { white-space: nowrap; text-align: left; font-weight: 500; color: var(--ink-3); font-size: 14px; padding: 0 16px 10px 0; border-bottom: 1.5px solid var(--ink); }
+td { padding: 11px 16px 11px 0; border-bottom: 1px solid var(--rule); vertical-align: top; color: var(--ink-2); }
+td:first-child { color: var(--ink); white-space: nowrap; }
 td code { white-space: nowrap; }
-.table-card { padding: 20px 22px 8px; overflow-x: auto; }
-@media (max-width: 600px) {
-	.table-card thead { display: none; }
-	.table-card tr { display: block; padding: 12px 0; border-bottom: 1px solid #191c22; }
-	.table-card tr:last-child { border-bottom: 0; }
-	.table-card td { display: block; padding: 0; border: 0; }
-	.table-card td + td { margin-top: 6px; }
-	td:first-child, td code { white-space: normal; overflow-wrap: anywhere; }
+td.code { font: 500 14.5px var(--mono); color: var(--red-text); }
+td.num { font: 18px var(--pixel); color: var(--ink); width: 64px; }
+.cmd-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 56px; }
+.cmd-cols h3, .plat h3 { font: 600 18px var(--sans); margin: 0 0 16px; }
+
+/* Platforms */
+.plat { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.3fr); gap: 48px; }
+.plat ul { list-style: none; margin: 0; padding: 0; }
+.plat li { padding: 11px 0; border-bottom: 1px solid var(--rule); font-size: 15.5px; color: var(--ink-2); }
+.plat li:first-child { border-top: 1.5px solid var(--ink); }
+.plat li code { font-size: 14px; color: var(--ink); }
+.plat .note { font-size: 14px; color: var(--ink-3); margin-top: 14px; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* Closing */
+.end { border-top: 1px solid var(--rule); }
+.end-art { height: 420px; position: relative; }
+.end .wrap { padding-top: 112px; padding-bottom: 72px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 64px; align-items: end; }
+.end h2 { font-size: 77px; line-height: .98; }
+.end p { font-size: 18px; color: var(--ink-2); margin: 0 0 28px; }
+.end .links { display: flex; gap: 24px; margin-top: 22px; font-size: 16px; }
+.end .links a { text-underline-offset: 4px; }
+footer { background: var(--ink); color: #aab3d6; font-size: 14px; }
+footer .wrap { display: flex; justify-content: space-between; padding-top: 22px; padding-bottom: 22px; }
+footer nav { display: flex; gap: 22px; }
+footer a { text-decoration: none; } footer a:hover { color: var(--paper-hi); }
+
+@media (max-width: 980px) {
+	.hero .wrap, .s-head, .prov, .two, .cmd-cols, .plat, .end .wrap { grid-template-columns: minmax(0, 1fr); gap: 40px; }
+	.hero .wrap { padding-top: 40px; padding-bottom: 56px; }
+	h1 { font-size: 55px; }
+	h2, .end h2 { font-size: 44px; }
+	.hero-art { min-height: 440px; order: -1; }
+	section.s { padding: 80px 0; }
+	.s-head { margin-bottom: 40px; }
+	.steps { grid-template-columns: minmax(0, 1fr); }
+	.step, .step + .step { padding: 0 0 32px; border-left: 0; }
+	.modes { grid-template-columns: minmax(0, 1fr); }
+	.mode, .mode + .mode { padding: 18px 0; border-left: 0; border-bottom: 1px solid var(--rule); }
+	.mode .tick { display: none; }
+	.prov-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+	.hud { grid-template-columns: minmax(0, 1fr); min-height: 0; }
+	.rail { display: none; }
+	.convo { padding: 16px; font-size: 13px; }
+	.tool .mt { display: none; }
+	.show-cap { flex-direction: column; align-items: flex-start; gap: 14px; }
+	.hero-meta { flex-wrap: wrap; gap: 14px 22px; }
+	.end-art { height: 260px; }
+	.cmdline code { font-size: 13px; }
+	.tabs button { padding: 12px 12px; font-size: 14px; }
+	footer .wrap { flex-direction: column; gap: 12px; }
 }
-
-.providers { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
-@media (max-width: 980px) { .providers { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@media (max-width: 520px) { .providers { grid-template-columns: minmax(0, 1fr); } }
-.prov { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px 18px; }
-.prov b { display: block; font-size: 16px; margin-bottom: 4px; }
-.prov code { font-size: 12.5px; color: var(--muted); background: none; border: 0; padding: 0; }
-.prov.local code { color: var(--green); }
-
-.modes { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; }
-@media (max-width: 1040px) { .modes { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@media (max-width: 520px) { .modes { grid-template-columns: minmax(0, 1fr); } }
-.mode { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 18px; }
-.mode code { color: var(--blush); font-size: 14px; }
-.mode p { margin: 8px 0 0; color: var(--muted); font-size: 14px; }
-
-pre.block { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 18px 20px; overflow-x: auto; font-size: 14px; line-height: 1.7; margin: 0; color: #c9ccd2; }
-pre.block .c { color: var(--dim); }
-pre.block .k { color: #e5d49a; }
-
-ul.plain { margin: 0; padding: 0; list-style: none; }
-ul.plain li { padding: 10px 0; border-bottom: 1px solid #191c22; color: #c9ccd2; font-size: 15px; }
-ul.plain li:last-child { border-bottom: 0; }
-
-/* Close and footer */
-.close { text-align: center; }
-.close h2 { font-size: clamp(32px, 4.4vw, 52px); margin-bottom: 18px; }
-.close .sub { margin: 0 auto 32px; }
-.close .cmd { max-width: 620px; margin: 0 auto; text-align: left; }
-.close .wrap > svg { width: 56px; height: auto; margin: 0 auto 28px; display: block; }
-.btns { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; margin-top: 28px; }
-.btn { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 18px; border-radius: var(--radius); text-decoration: none; font-weight: 600; font-size: 15px; border: 1px solid var(--line); background: var(--panel-2); transition: background .15s, transform .08s, border-color .15s; }
-.btn:hover { background: #1b1f26; border-color: #343944; }
-.btn:active { transform: translateY(1px) scale(.98); }
-.btn.primary { background: var(--red-deep); border-color: var(--red-deep); color: #fff; }
-.btn.primary:hover { background: var(--red); border-color: var(--red); }
-footer { padding: 32px 0 40px; color: var(--dim); font-size: 14px; }
-footer .wrap { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
-footer a { color: var(--muted); text-decoration: none; }
-footer a:hover { color: var(--ink); text-decoration: underline; }
-.cur { animation: blink 1s steps(1) infinite; }
 </style>
 </head>
 <body>
-<a class="skip" href="#main">Skip to the docs</a>
+<a class="skip" href="#main">Skip to content</a>
 
 <header class="top">
 	<div class="wrap">
-		<a class="brand" href="./" aria-label="pk home"><svg aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 14 16" shape-rendering="crispEdges"><rect x="5" y="0" width="4" height="1" fill="#FF8A7A"/><rect x="5" y="1" width="4" height="1" fill="#FF8A7A"/><rect x="6" y="2" width="2" height="1" fill="#FF8A7A"/><rect x="2" y="3" width="10" height="1" fill="#FF5A4A"/><rect x="1" y="4" width="3" height="1" fill="#FF5A4A"/><rect x="4" y="4" width="9" height="1" fill="#E8302A"/><rect x="0" y="5" width="2" height="1" fill="#FF5A4A"/><rect x="2" y="5" width="11" height="1" fill="#E8302A"/><rect x="13" y="5" width="1" height="1" fill="#A81C18"/><rect x="0" y="6" width="1" height="1" fill="#FF5A4A"/><rect x="1" y="6" width="1" height="1" fill="#E8302A"/><rect x="2" y="6" width="10" height="1" fill="#1A0908"/><rect x="12" y="6" width="1" height="1" fill="#E8302A"/><rect x="13" y="6" width="1" height="1" fill="#A81C18"/><rect x="0" y="7" width="2" height="1" fill="#E8302A"/><rect x="2" y="7" width="2" height="1" fill="#1A0908"/><rect x="4" y="7" width="2" height="1" fill="#FFE3DE"/><rect x="6" y="7" width="6" height="1" fill="#1A0908"/><rect x="12" y="7" width="1" height="1" fill="#E8302A"/><rect x="13" y="7" width="1" height="1" fill="#A81C18"/><rect x="0" y="8" width="2" height="1" fill="#E8302A"/><rect x="2" y="8" width="3" height="1" fill="#1A0908"/><rect x="5" y="8" width="2" height="1" fill="#FFE3DE"/><rect x="7" y="8" width="5" height="1" fill="#1A0908"/><rect x="12" y="8" width="1" height="1" fill="#E8302A"/><rect x="13" y="8" width="1" height="1" fill="#A81C18"/><rect x="0" y="9" width="2" height="1" fill="#E8302A"/><rect x="2" y="9" width="2" height="1" fill="#1A0908"/><rect x="4" y="9" width="2" height="1" fill="#FFE3DE"/><rect x="6" y="9" width="2" height="1" fill="#1A0908"/><rect x="8" y="9" width="3" height="1" fill="#FFE3DE" class="cur"/><rect x="11" y="9" width="1" height="1" fill="#1A0908"/><rect x="12" y="9" width="1" height="1" fill="#E8302A"/><rect x="13" y="9" width="1" height="1" fill="#A81C18"/><rect x="0" y="10" width="2" height="1" fill="#E8302A"/><rect x="2" y="10" width="10" height="1" fill="#1A0908"/><rect x="12" y="10" width="1" height="1" fill="#E8302A"/><rect x="13" y="10" width="1" height="1" fill="#A81C18"/><rect x="0" y="11" width="12" height="1" fill="#E8302A"/><rect x="12" y="11" width="2" height="1" fill="#A81C18"/><rect x="1" y="12" width="1" height="1" fill="#E8302A"/><rect x="2" y="12" width="11" height="1" fill="#A81C18"/><rect x="2" y="13" width="10" height="1" fill="#A81C18"/><rect x="5" y="14" width="4" height="1" fill="#7A1210"/><rect x="6" y="15" width="2" height="1" fill="#815413"/></svg><span>pk</span></a>
-		<nav class="links" aria-label="Sections">
+		<a class="brand" href="./" aria-label="pk home">
+			<svg viewBox="0 0 14 16" shape-rendering="crispEdges" aria-hidden="true" id="logo"></svg>
+			pk
+		</a>
+		<nav aria-label="Sections">
 			<a href="#start">Get started</a>
-			<a href="#commands">Commands</a>
 			<a href="#providers">Providers</a>
-			<a href="#modes">Permissions</a>
+			<a href="#permissions">Permissions</a>
 			<a href="#headless">Headless</a>
-			<a href="#update">Update</a>
-			<a class="gh" href="https://github.com/pawanannepu/pk"><svg viewBox="0 0 16 16" aria-hidden="true" fill="currentColor"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>GitHub</a>
+			<a href="#commands">Commands</a>
+			<a class="gh" href="https://github.com/pawanannepu/pk">
+				<svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+				GitHub
+			</a>
 		</nav>
 	</div>
 </header>
 
 <main id="main">
-	<section class="hero" aria-labelledby="hero-title" style="border-bottom:1px solid var(--line);padding-top:clamp(48px,8vw,96px)">
-		<div class="wrap">
-			<div data-enter>
-				<p class="eyebrow">Open source · MIT · macOS, Linux and WSL</p>
-				<h1 id="hero-title">An AI coding agent for your terminal. <span>Any model, one binary.</span></h1>
-				<p class="lede">pk reads your project, edits files and runs commands, and <strong>asks before anything risky</strong>. Bring a key from Anthropic, OpenAI, Gemini, OpenRouter and six more, or run a local model with Ollama or LM Studio.</p>
-
-				<div class="install" id="install">
-					<div class="tabs" role="tablist" aria-label="How to install pk">
-						<button type="button" role="tab" id="tab-native" aria-controls="panel-native" aria-selected="true">Native install<span class="rec"> (recommended)</span></button>
-						<button type="button" role="tab" id="tab-brew" aria-controls="panel-brew" aria-selected="false" tabindex="-1">Homebrew</button>
-						<button type="button" role="tab" id="tab-win" aria-controls="panel-win" aria-selected="false" tabindex="-1">Windows (WSL)</button>
+<section class="hero" aria-labelledby="hero-title">
+	<div class="wrap">
+		<div class="hero-text">
+			<h1 id="hero-title">A coding<br>agent for<br>your terminal.</h1>
+			<p class="lede">pk reads your project, edits files and runs commands, and <b>asks before anything risky</b>. Use any of eleven model providers, including local models through Ollama or LM Studio. pk is one binary, with nothing else to install.</p>
+			<div class="install">
+				<div class="tabs" role="tablist" aria-label="How to install pk">
+					<button type="button" role="tab" id="tab-script" aria-controls="panel-script" aria-selected="true">Install script</button>
+					<button type="button" role="tab" id="tab-brew" aria-controls="panel-brew" aria-selected="false" tabindex="-1">Homebrew</button>
+					<button type="button" role="tab" id="tab-wsl" aria-controls="panel-wsl" aria-selected="false" tabindex="-1">Windows (WSL)</button>
+				</div>
+				<div class="panel" role="tabpanel" id="panel-script" aria-labelledby="tab-script">
+					<div class="cmdline">
+						<code title="curl -fsSL https://pawanannepu.github.io/pk/install.sh | bash"><span class="p">$ </span>curl -fsSL <span class="u">https://pawanannepu.github.io/pk/install.sh</span> | bash</code>
+						<button type="button" class="copy" data-copy="curl -fsSL https://pawanannepu.github.io/pk/install.sh | bash" aria-label="Copy the install command">Copy</button>
 					</div>
-					<div class="panel" role="tabpanel" id="panel-native" aria-labelledby="tab-native">
-						<p class="os">macOS, Linux, WSL:</p>
-						<div class="cmd"><code><span class="k">curl</span> <span class="f">-fsSL</span> <span class="u">https://pawanannepu.github.io/pk/install.sh</span> | <span class="k">bash</span></code><button class="copy" type="button" data-copy="curl -fsSL https://pawanannepu.github.io/pk/install.sh | bash" aria-label="Copy the install command"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg></button></div>
-						<p class="note">Picks the build for your machine, checks its SHA 256 against the release, and puts <code>pk</code> in <code>~/.local/bin</code>.</p>
+				</div>
+				<div class="panel" role="tabpanel" id="panel-brew" aria-labelledby="tab-brew" hidden>
+					<div class="cmdline">
+						<code><span class="p">$ </span>brew install <span class="u">pawanannepu/tap/pk</span></code>
+						<button type="button" class="copy" data-copy="brew install pawanannepu/tap/pk" aria-label="Copy the Homebrew command">Copy</button>
 					</div>
-					<div class="panel" role="tabpanel" id="panel-brew" aria-labelledby="tab-brew" hidden>
-						<p class="os">macOS and Linux:</p>
-						<div class="cmd"><code><span class="k">brew</span> install <span class="u">pawanannepu/tap/pk</span></code><button class="copy" type="button" data-copy="brew install pawanannepu/tap/pk" aria-label="Copy the Homebrew command"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg></button></div>
-						<p class="note">Update later with <code>brew upgrade pk</code>.</p>
+				</div>
+				<div class="panel" role="tabpanel" id="panel-wsl" aria-labelledby="tab-wsl" hidden>
+					<p class="step-label">1. In PowerShell as an administrator, run this command, then restart Windows:</p>
+					<div class="cmdline">
+						<code><span class="p">&gt; </span>wsl --install -d Ubuntu</code>
+						<button type="button" class="copy" data-copy="wsl --install -d Ubuntu" aria-label="Copy the WSL command">Copy</button>
 					</div>
-					<div class="panel" role="tabpanel" id="panel-win" aria-labelledby="tab-win" hidden>
-						<p class="os">1. In PowerShell as administrator, then restart Windows:</p>
-						<div class="cmd"><code><span class="k">wsl</span> <span class="f">--install</span> <span class="f">-d</span> Ubuntu</code><button class="copy" type="button" data-copy="wsl --install -d Ubuntu" aria-label="Copy the WSL command"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg></button></div>
-						<p class="os">2. Open Ubuntu from the Start menu and run:</p>
-						<div class="cmd"><code><span class="k">curl</span> <span class="f">-fsSL</span> <span class="u">https://pawanannepu.github.io/pk/install.sh</span> | <span class="k">bash</span></code><button class="copy" type="button" data-copy="curl -fsSL https://pawanannepu.github.io/pk/install.sh | bash" aria-label="Copy the install command for Ubuntu"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg></button></div>
-						<p class="note">pk runs inside WSL 2 on Windows 10 (2004 or later) and Windows 11. Run <code>pk</code> from the Ubuntu terminal.</p>
+					<p class="step-label">2. Open Ubuntu from the Start menu and run:</p>
+					<div class="cmdline">
+						<code title="curl -fsSL https://pawanannepu.github.io/pk/install.sh | bash"><span class="p">$ </span>curl -fsSL <span class="u">https://pawanannepu.github.io/pk/install.sh</span> | bash</code>
+						<button type="button" class="copy" data-copy="curl -fsSL https://pawanannepu.github.io/pk/install.sh | bash" aria-label="Copy the install command for Ubuntu">Copy</button>
 					</div>
 				</div>
 			</div>
-
-			<div class="term" data-enter="2" role="img" aria-label="pk fixing a leap year bug: it reads a file, proposes an edit, asks to run the tests, and they pass">
-				<div class="bar"><i></i><i></i><i></i><span>~/code/calendar — pk</span></div>
-				<div class="screen" aria-hidden="true">
-					<div class="hd"><b>pk</b><span>~/code/calendar</span><em>◉ ready</em></div>
-					<div class="ln you">› find why the date parser fails on leap years and fix it</div>
-					<div class="tool"><span>◆ <b>grep</b>  isLeapYear</span><span class="ok">3 matches · 0.1s</span></div>
-					<div class="tool"><span>◆ <b>read_file</b>  src/date.ts</span><span class="ok">2.1 KB · 0.0s</span></div>
-					<div class="ln say">Years divisible by 100 are only leap years when they are also divisible by 400. The check misses that, so 1900 counts as a leap year.</div>
-					<div class="tool"><span>◆ <b>edit_file</b>  src/date.ts</span><span class="ok">+1 −1</span></div>
-					<div class="diff"><div class="del">- return year % 4 === 0;</div><div class="add">+ return year % 4 === 0 &amp;&amp; (year % 100 !== 0 || year % 400 === 0);</div></div>
-					<div class="ask">Run <span>bun test src/date.test.ts</span>? &nbsp;y yes · a always · n no</div>
-					<div class="tool"><span>◆ <b>bash</b>  bun test src/date.test.ts</span><span class="ok">12 pass · 0.4s</span></div>
-					<div class="end">── 9.2s · 4 tool calls · $0.02 ──</div>
-					<div class="input">ask pk anything <span class="caret"></span></div>
-					<div class="status"><span class="m">manual</span><span>anthropic/claude-opus-5-5</span><span>high</span><span>ctx 4%</span><span>18.4k tok</span></div>
-				</div>
+			<p class="install-note" data-for="panel-script">The script picks the build for your machine, checks its SHA-256 checksum against the release and installs <code>pk</code> in <code>~/.local/bin</code>.</p>
+			<p class="install-note" data-for="panel-brew" hidden>Works on macOS and Linux. To update later, run <code>brew upgrade pk</code>.</p>
+			<p class="install-note" data-for="panel-wsl" hidden>pk runs in WSL 2 on Windows 10 version 2004 or later, and on Windows 11. Start <code>pk</code> from the Ubuntu terminal.</p>
+			<div class="hero-meta">
+				<span><i></i>Open source, MIT</span>
+				<span><i></i>macOS, Linux and WSL</span>
+				<span><i></i>One binary, no runtime</span>
 			</div>
 		</div>
-	</section>
+		<figure class="hero-art" style="margin:0">
+			<canvas class="dither" data-scene="hero" data-cell="3" role="img" aria-label="Illustration: the pk mascot floating like a balloon over a dithered mountain range at sunrise"></canvas>
+		</figure>
+	</div>
+</section>
 
-	<section id="start" aria-labelledby="start-title">
-		<div class="wrap">
+<section class="show" id="demo" aria-labelledby="demo-title">
+	<div class="show-bg" aria-hidden="true"><canvas class="dither" data-scene="backdrop" data-cell="3"></canvas></div>
+	<div class="wrap">
+		<div class="show-cap">
+			<h2 id="demo-title">Say what you want.<br>Approve what matters.</h2>
+			<p>In this example, pk finds a leap year bug, shows the fix as a diff and asks before it runs your tests.</p>
+		</div>
+		<div class="term" role="img" aria-label="A pk session in a terminal. You ask pk to fix the date parser on leap years. pk searches for isLeapYear, reads src/date.ts, explains that years divisible by 100 are leap years only when they are also divisible by 400, and edits one line. It then asks before running bun test src/date.test.ts, and the 12 tests pass.">
+			<div class="term-bar" aria-hidden="true"><div class="dots"><i></i><i></i><i></i></div><span>~/code/calendar — pk</span><span>120×36</span></div>
+			<div class="hud" aria-hidden="true">
+				<div class="rail l">
+					<b>session</b>
+					<div class="row"><span>model</span><span>opus-5.5</span></div>
+					<div class="row"><span>effort</span><span>high</span></div>
+					<div class="row"><span>mode</span><span>manual</span></div>
+					<div class="row"><span>state</span><span class="a">◉ waiting</span></div>
+					<br>
+					<b>context</b>
+					<div class="row"><span>used</span><span>4%</span></div>
+					<div class="meter"><i></i></div>
+					<div class="row"><span>tokens</span><span>18.4k</span></div>
+					<div class="row"><span>cost</span><span>$0.02</span></div>
+				</div>
+				<div class="convo">
+					<p class="you"><span>›</span>find why the date parser fails on leap years and fix it</p>
+					<div class="tool"><span class="ok">◆</span><span class="nm">grep</span><span class="tg">isLeapYear</span><span class="mt">3 matches 0.1s</span></div>
+					<div class="tool"><span class="ok">◆</span><span class="nm">read_file</span><span class="tg">src/date.ts</span><span class="mt">2.1 KB 0.0s</span></div>
+					<p class="say">Years divisible by 100 are only leap years when they are also divisible by 400. The check misses that, so 1900 counts as a leap year.</p>
+					<div class="tool"><span class="ok">◆</span><span class="nm">edit_file</span><span class="tg">src/date.ts</span><span class="mt"><span style="color:var(--hud-green)">+1</span> <span style="color:var(--hud-red)">−1</span></span></div>
+					<div class="diff">
+						<div class="rm">- return year % 4 === 0;</div>
+						<div class="ad">+ return year % 4 === 0 &amp;&amp; (year % 100 !== 0 || year % 400 === 0);</div>
+					</div>
+					<div class="ask">
+						<div><b>▲ Run</b> bun test src/date.test.ts</div>
+						<div class="keys"><span>y</span> yes &nbsp; <span>a</span> always &nbsp; <span>n</span> no</div>
+					</div>
+					<div class="tool"><span class="ok">◆</span><span class="nm">bash</span><span class="tg">bun test src/date.test.ts</span><span class="mt">12 pass 0.4s</span></div>
+					<p class="sum">── <span class="d">9.2s</span>, 4 tool calls, <span class="c">$0.02</span> ──</p>
+				</div>
+				<div class="rail r">
+					<b>activity</b>
+					<div class="row"><span>grep</span><span class="g">done</span></div>
+					<div class="row"><span>read_file</span><span class="g">done</span></div>
+					<div class="row"><span>edit_file</span><span class="g">done</span></div>
+					<div class="row"><span>bash</span><span class="g">done</span></div>
+					<br>
+					<b>changed</b>
+					<div class="row"><span>src/date.ts</span><span><span class="g">+1</span> <span style="color:var(--hud-red)">−1</span></span></div>
+				</div>
+			</div>
+			<div class="prompt" aria-hidden="true"><span class="in"><span>›</span> ask pk anything<i class="cur"></i></span><span>shift+tab <span class="mode">manual</span></span></div>
+		</div>
+	</div>
+</section>
+
+<section class="s" id="start" aria-labelledby="start-title">
+	<div class="wrap">
+		<div class="s-head">
 			<h2 id="start-title">Get started in three commands</h2>
-			<p class="sub">Install pk, give it one provider key, then open it in any project folder. The first launch walks you through picking a model.</p>
-			<div class="steps">
-				<div class="card">
-					<h3>Install the binary</h3>
-					<p>One file, no runtime to install. It lands in <code>~/.local/bin</code>.</p>
-					<div class="cmd"><code><span class="k">curl</span> <span class="f">-fsSL</span> <span class="u">https://pawanannepu.github.io/pk/install.sh</span> | <span class="k">bash</span></code><button class="copy" type="button" data-copy="curl -fsSL https://pawanannepu.github.io/pk/install.sh | bash" aria-label="Copy the install command"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg></button></div>
-				</div>
-				<div class="card">
-					<h3>Add a provider key</h3>
-					<p>The key goes to your system keychain, never into a file. An environment variable works too.</p>
-					<div class="cmd"><code><span class="k">pk</span> login</code><button class="copy" type="button" data-copy="pk login" aria-label="Copy pk login"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg></button></div>
-				</div>
-				<div class="card">
-					<h3>Open your project</h3>
-					<p>Type what you want in plain words. pk explores, edits and asks before it changes anything.</p>
-					<div class="cmd"><code><span class="k">cd</span> your-project &amp;&amp; <span class="k">pk</span></code><button class="copy" type="button" data-copy="cd your-project && pk" aria-label="Copy the start command"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg></button></div>
-				</div>
-			</div>
+			<p>Install pk, add a key for one provider, then start pk in a project folder. On the first launch, pk helps you pick a model.</p>
 		</div>
-	</section>
+		<ol class="steps" style="list-style:none;margin:0;padding:0">
+			<li class="step">
+				<div class="art" aria-hidden="true"><canvas class="dither" data-scene="cube" data-cell="2"></canvas></div>
+				<span class="num" aria-hidden="true">1</span>
+				<h3>Install the binary</h3>
+				<p>pk is one file and needs no runtime. The script installs it in <code>~/.local/bin</code>.</p>
+				<pre><span class="p">$ </span>curl -fsSL https://pawanannepu.github.io/pk/install.sh | bash</pre>
+			</li>
+			<li class="step">
+				<div class="art" aria-hidden="true"><canvas class="dither" data-scene="key" data-cell="2"></canvas></div>
+				<span class="num" aria-hidden="true">2</span>
+				<h3>Add a provider key</h3>
+				<p>pk saves the key in your system keychain, not in a file. You can set an environment variable instead, such as <code>ANTHROPIC_API_KEY</code>.</p>
+				<pre><span class="p">$ </span>pk login</pre>
+			</li>
+			<li class="step">
+				<div class="art" aria-hidden="true"><canvas class="dither" data-scene="folder" data-cell="2"></canvas></div>
+				<span class="num" aria-hidden="true">3</span>
+				<h3>Open your project</h3>
+				<p>Describe what you want in plain words. pk explores the code, makes the changes and asks before anything risky.</p>
+				<pre><span class="p">$ </span>cd your-project &amp;&amp; pk</pre>
+			</li>
+		</ol>
+	</div>
+</section>
 
-	<section id="commands" aria-labelledby="commands-title">
-		<div class="wrap">
-			<h2 id="commands-title">Commands and flags</h2>
-			<p class="sub">Slash commands run inside pk; flags go on the command line. <code>/help</code> lists everything in the version you have.</p>
-			<div class="split">
-				<div class="card table-card">
-					<table>
-						<thead><tr><th scope="col">Slash command</th><th scope="col">What it does</th></tr></thead>
-						<tbody>
-							<tr><td><code>/setup</code></td><td>Pick a provider, paste its key and choose a model</td></tr>
-							<tr><td><code>/model</code></td><td>Switch the model, or set the summarize, subagent or review model</td></tr>
-							<tr><td><code>/effort</code></td><td>How hard the model thinks, from faster to smarter</td></tr>
-							<tr><td><code>/mode</code></td><td>Pick a permission mode (also Shift+Tab)</td></tr>
-							<tr><td><code>/login</code>, <code>/logout</code></td><td>Save or remove a provider key</td></tr>
-							<tr><td><code>/init</code></td><td>Write a <code>PK.md</code> with notes about this project</td></tr>
-							<tr><td><code>/undo</code></td><td>Restore files to before an earlier prompt</td></tr>
-							<tr><td><code>/compact</code></td><td>Summarize older messages to free context</td></tr>
-							<tr><td><code>/context</code></td><td>Show what fills the context window</td></tr>
-							<tr><td><code>/cost</code></td><td>Tokens and cost by model, today and over 30 days</td></tr>
-							<tr><td><code>/resume</code></td><td>Continue a saved session of this project</td></tr>
-							<tr><td><code>/image</code>, <code>/paste</code></td><td>Attach an image to your next prompt</td></tr>
-							<tr><td><code>/mcp</code>, <code>/hooks</code></td><td>MCP server status, and this project's hooks</td></tr>
-							<tr><td><code>/clear</code>, <code>/exit</code></td><td>Start a fresh conversation, or quit</td></tr>
-						</tbody>
-					</table>
-				</div>
-				<div class="card table-card">
-					<table>
-						<thead><tr><th scope="col">Flag</th><th scope="col">What it does</th></tr></thead>
-						<tbody>
-							<tr><td><code>-p "…"</code></td><td>Run one prompt without the screen and print the answer</td></tr>
-							<tr><td><code>--model a/b</code></td><td>Use this main model for one run</td></tr>
-							<tr><td><code>--effort high</code></td><td>Thinking effort for one run: low, medium, high, xhigh, max</td></tr>
-							<tr><td><code>--mode plan</code></td><td>Start in a permission mode: normal, accept_edits, plan, auto</td></tr>
-							<tr><td><code>--dangerously-skip-permissions</code></td><td>Skip every prompt; only for sandboxes</td></tr>
-							<tr><td><code>-c</code></td><td>Continue the newest session in this project</td></tr>
-							<tr><td><code>--resume [id]</code></td><td>Reopen a session by id, or pick from a list</td></tr>
-							<tr><td><code>--allow "rule"</code></td><td>Also allow a permission rule, like <code>bash(npm test)</code></td></tr>
-							<tr><td><code>--output-format json</code></td><td>Headless output as JSON</td></tr>
-							<tr><td><code>--max-turns n</code></td><td>Cap the model calls for a prompt</td></tr>
-							<tr><td><code>--timeout s</code></td><td>Stop a headless run after this long</td></tr>
-							<tr><td><code>--debug</code></td><td>Write debug logs and mirror them to stderr</td></tr>
-							<tr><td><code>pk update</code></td><td>Install the latest release</td></tr>
-							<tr><td><code>pk login</code>, <code>pk logout</code></td><td>Manage keys outside the screen</td></tr>
-						</tbody>
-					</table>
-				</div>
-			</div>
-		</div>
-	</section>
-
-	<section id="providers" aria-labelledby="providers-title">
-		<div class="wrap">
+<section class="s" id="providers" aria-labelledby="providers-title">
+	<div class="wrap">
+		<div class="s-head">
 			<h2 id="providers-title">Eleven providers, or your own server</h2>
-			<p class="sub">Sign in with <code>pk login</code>, or set the variable shown. Pick a model with <code>/model</code> or <code>pk --model provider/model</code>. Any OpenAI compatible server can be added in settings.</p>
-			<div class="providers">
-				<div class="prov"><b>Anthropic</b><code>ANTHROPIC_API_KEY</code></div>
-				<div class="prov"><b>OpenAI</b><code>OPENAI_API_KEY</code></div>
-				<div class="prov"><b>Gemini</b><code>GEMINI_API_KEY</code></div>
-				<div class="prov"><b>OpenRouter</b><code>OPENROUTER_API_KEY</code></div>
-				<div class="prov"><b>xAI</b><code>XAI_API_KEY</code></div>
-				<div class="prov"><b>Mistral</b><code>MISTRAL_API_KEY</code></div>
-				<div class="prov"><b>DeepSeek</b><code>DEEPSEEK_API_KEY</code></div>
-				<div class="prov"><b>Groq</b><code>GROQ_API_KEY</code></div>
-				<div class="prov"><b>Together</b><code>TOGETHER_API_KEY</code></div>
-				<div class="prov local"><b>Ollama</b><code>no key · port 11434</code></div>
-				<div class="prov local"><b>LM Studio</b><code>no key · port 1234</code></div>
-				<div class="prov"><b>Your server</b><code>"api": "openai_chat"</code></div>
+			<p>Save a key with <code>pk login</code>, or set the environment variable shown for the provider. To switch models during a session, run <code>/model</code>.</p>
+		</div>
+		<div class="prov">
+			<div>
+				<div class="prov-grid">
+					<div><b>Anthropic</b><code>ANTHROPIC_API_KEY</code></div>
+					<div><b>OpenAI</b><code>OPENAI_API_KEY</code></div>
+					<div><b>Gemini</b><code>GEMINI_API_KEY</code></div>
+					<div><b>OpenRouter</b><code>OPENROUTER_API_KEY</code></div>
+					<div><b>xAI</b><code>XAI_API_KEY</code></div>
+					<div><b>Mistral</b><code>MISTRAL_API_KEY</code></div>
+					<div><b>DeepSeek</b><code>DEEPSEEK_API_KEY</code></div>
+					<div><b>Groq</b><code>GROQ_API_KEY</code></div>
+					<div><b>Together</b><code>TOGETHER_API_KEY</code></div>
+					<div class="local"><b>Ollama</b><code>no key, port 11434</code></div>
+					<div class="local"><b>LM Studio</b><code>no key, port 1234</code></div>
+					<div class="yours"><b>Your server</b><code>"api": "openai_chat"</code></div>
+				</div>
+				<p class="legend"><i></i>Runs on your machine, so your prompts and code stay local</p>
 			</div>
-			<pre class="block" style="margin-top:16px"><span class="c">// ~/.pk/settings.json on macOS, ~/.config/pk/settings.json on Linux</span>
+			<div class="prov-side">
+				<p>To add an OpenAI-compatible server, give it a name in your settings file. It then appears in <code>/model</code> with the other providers:</p>
+<pre class="json"><span class="c">// ~/.pk/settings.json on macOS</span>
+<span class="c">// ~/.config/pk/settings.json on Linux</span>
 {
-  <span class="k">"model"</span>: { <span class="k">"main"</span>: "anthropic/claude-opus-5-5" },
+  <span class="k">"model"</span>: { <span class="k">"main"</span>: <span class="s">"mybox/qwen-coder"</span> },
   <span class="k">"providers"</span>: {
-    <span class="k">"mybox"</span>: { <span class="k">"api"</span>: "openai_chat", <span class="k">"baseURL"</span>: "http://10.0.0.5:8000/v1" }
+    <span class="k">"mybox"</span>: {
+      <span class="k">"api"</span>: <span class="s">"openai_chat"</span>,
+      <span class="k">"baseURL"</span>: <span class="s">"http://10.0.0.5:8000/v1"</span>
+    }
   }
 }</pre>
-		</div>
-	</section>
-
-	<section id="modes" aria-labelledby="modes-title">
-		<div class="wrap">
-			<h2 id="modes-title">Permission modes decide what pk may do alone</h2>
-			<p class="sub">Shift+Tab steps through them while pk runs. Rules in settings can allow or deny single tools and commands in any mode.</p>
-			<div class="modes">
-				<div class="mode"><code>manual</code><p>The default. Reads freely; asks before edits and most commands.</p></div>
-				<div class="mode"><code>accept edits</code><p>Edits and deletes project files without asking; still asks before commands.</p></div>
-				<div class="mode"><code>plan</code><p>Explores and presents a plan for you to approve before it edits.</p></div>
-				<div class="mode"><code>auto</code><p>Runs what a reviewer model judges lower risk, blocks the rest, rarely asks.</p></div>
-				<div class="mode"><code>skip all</code><p>Runs everything without asking. Only for sandboxes, only by flag.</p></div>
+				<p style="margin-top:16px">Replace <code>mybox</code> with any name, <code>qwen-coder</code> with a model your server offers, and the <code>baseURL</code> value with your server's address.</p>
 			</div>
 		</div>
-	</section>
+	</div>
+</section>
 
-	<section id="headless" aria-labelledby="headless-title">
-		<div class="wrap">
-			<h2 id="headless-title">Headless runs for scripts and CI</h2>
-			<p class="sub"><code>pk -p</code> runs one prompt with no screen and never waits for a person: anything your rules or <code>--allow</code> do not permit is denied.</p>
-			<div class="split">
-				<pre class="block"><span class="c"># one prompt, JSON out, tests allowed</span>
-<span class="k">pk</span> -p "add a test for the empty input case" \
-   --allow "bash(bun test)" --output-format json
+<section class="s" id="permissions" aria-labelledby="permissions-title">
+	<div class="wrap">
+		<div class="s-head">
+			<h2 id="permissions-title">You decide what pk does alone</h2>
+			<p>Five permission modes range from asking before every edit to running without any prompts. To switch modes while pk works, press <code>Shift+Tab</code>. Rules in your settings can allow or deny single tools in any mode.</p>
+		</div>
+		<div class="scale-ends" aria-hidden="true"><span>pk asks you more</span><span>pk acts on its own</span></div>
+		<div class="scale" aria-hidden="true"><canvas class="dither" data-scene="scale" data-cell="3"></canvas></div>
+		<div class="modes">
+			<div class="mode def"><i class="tick"></i><h3>manual</h3><p>Reads freely, and asks before edits and most commands.</p><span class="who">the default mode</span></div>
+			<div class="mode"><i class="tick"></i><h3>plan</h3><p>Explores the code, then presents a plan for you to approve before it edits.</p><span class="who">for larger changes</span></div>
+			<div class="mode"><i class="tick"></i><h3>accept edits</h3><p>Edits and deletes project files without asking, and still asks before commands.</p><span class="who">when you trust the direction</span></div>
+			<div class="mode"><i class="tick"></i><h3>auto</h3><p>A reviewer model approves lower-risk steps and blocks the rest. pk rarely asks.</p><span class="who">for long unattended tasks</span></div>
+			<div class="mode danger"><i class="tick"></i><h3>skip all</h3><p>Runs everything without asking. Available only with the flag; use it only in a sandbox.</p><span class="who">--dangerously-skip-permissions</span></div>
+		</div>
+	</div>
+</section>
 
-<span class="c"># read the prompt from stdin</span>
-<span class="k">echo</span> "explain src/main.ts" | <span class="k">pk</span> -p</pre>
-				<div class="card table-card">
-					<table>
-						<thead><tr><th scope="col">Exit code</th><th scope="col">Meaning</th></tr></thead>
-						<tbody>
-							<tr><td><code>0</code></td><td>Done</td></tr>
-							<tr><td><code>1</code></td><td>Error</td></tr>
-							<tr><td><code>2</code></td><td>Usage error</td></tr>
-							<tr><td><code>3</code></td><td>Turn limit reached</td></tr>
-							<tr><td><code>4</code></td><td>A step was denied</td></tr>
-							<tr><td><code>124</code></td><td>Timed out</td></tr>
-						</tbody>
-					</table>
+<section class="s" id="headless" aria-labelledby="headless-title">
+	<div class="wrap">
+		<div class="s-head">
+			<h2 id="headless-title">Run pk in scripts and CI</h2>
+			<p><code>pk -p</code> runs one prompt without the screen and never waits for input. pk denies any step that your rules or <code>--allow</code> don't permit, and the exit code tells you how the run ended.</p>
+		</div>
+		<div class="two">
+<pre class="sh"><span class="c"># Run one prompt, allow the tests, print JSON</span>
+<span class="p">$ </span>pk -p <span class="s">"add a test for the empty input case"</span> \
+    <span class="f">--allow</span> <span class="s">"bash(bun test)"</span> <span class="f">--output-format</span> json
+
+<span class="c"># Read the prompt from standard input</span>
+<span class="p">$ </span>echo <span class="s">"explain src/main.ts"</span> | pk -p
+
+<span class="c"># Stop after 20 model calls or 300 seconds</span>
+<span class="p">$ </span>pk -p <span class="s">"fix the lint errors"</span> <span class="f">--max-turns</span> 20 <span class="f">--timeout</span> 300</pre>
+			<table>
+				<caption class="sr">Exit codes for pk -p</caption>
+				<thead><tr><th scope="col">Exit code</th><th scope="col">Meaning</th></tr></thead>
+				<tbody>
+					<tr><td class="num">0</td><td>The run finished</td></tr>
+					<tr><td class="num">1</td><td>An error stopped the run</td></tr>
+					<tr><td class="num">2</td><td>The command line has a usage error</td></tr>
+					<tr><td class="num">3</td><td>The run reached the <code>--max-turns</code> limit</td></tr>
+					<tr><td class="num">4</td><td>pk denied a step</td></tr>
+					<tr><td class="num">124</td><td>The run reached the <code>--timeout</code> limit</td></tr>
+					<tr><td class="num">130</td><td>You stopped pk with <code>Ctrl+C</code></td></tr>
+				</tbody>
+			</table>
+		</div>
+	</div>
+</section>
+
+<section class="s" id="commands" aria-labelledby="commands-title">
+	<div class="wrap">
+		<div class="s-head">
+			<h2 id="commands-title">Commands and flags</h2>
+			<p>Type slash commands inside pk, and add flags on the command line. To list every command in your version, run <code>/help</code>.</p>
+		</div>
+		<div class="cmd-cols">
+			<div>
+				<h3 id="inside-title">Inside pk</h3>
+				<table aria-labelledby="inside-title">
+					<thead><tr><th scope="col">Command</th><th scope="col">What it does</th></tr></thead>
+					<tbody>
+						<tr><td class="code">/setup</td><td>Set up a provider, its API key and the main model</td></tr>
+						<tr><td class="code">/model</td><td>Switch the model, or set the summarize, subagent or review model</td></tr>
+						<tr><td class="code">/effort</td><td>Set how hard the model thinks, from faster to smarter</td></tr>
+						<tr><td class="code">/mode</td><td>Pick a permission mode (or press <code>Shift+Tab</code>)</td></tr>
+						<tr><td class="code">/init</td><td>Write a <code>PK.md</code> file with notes about this project</td></tr>
+						<tr><td class="code">/undo</td><td>Restore the files pk changed to before an earlier prompt</td></tr>
+						<tr><td class="code">/compact</td><td>Summarize older messages to free context</td></tr>
+						<tr><td class="code">/cost</td><td>Show tokens and cost by model, for this session and the last 30 days</td></tr>
+						<tr><td class="code">/resume</td><td>Continue a saved session of this project</td></tr>
+					</tbody>
+				</table>
+			</div>
+			<div>
+				<h3 id="cli-title">On the command line</h3>
+				<table aria-labelledby="cli-title">
+					<thead><tr><th scope="col">Flag or command</th><th scope="col">What it does</th></tr></thead>
+					<tbody>
+						<tr><td class="code">-p "PROMPT"</td><td>Run one prompt without the screen and print the answer</td></tr>
+						<tr><td class="code">--model PROVIDER/MODEL</td><td>Use this main model for one run</td></tr>
+						<tr><td class="code">--effort LEVEL</td><td>Set the effort for one run: <code>low</code>, <code>medium</code>, <code>high</code>, <code>xhigh</code> or <code>max</code></td></tr>
+						<tr><td class="code">--mode MODE</td><td>Start in a permission mode: <code>manual</code>, <code>accept_edits</code>, <code>plan</code> or <code>auto</code></td></tr>
+						<tr><td class="code">-c</td><td>Continue the newest session in this project</td></tr>
+						<tr><td class="code">--resume [ID]</td><td>Reopen a session by its ID, or pick one from a list</td></tr>
+						<tr><td class="code">--allow "RULE"</td><td>Also allow a permission rule, such as <code>bash(npm test)</code></td></tr>
+						<tr><td class="code">pk update</td><td>Install the latest release</td></tr>
+						<tr><td class="code">pk login</td><td>Save a provider's API key in the system keychain</td></tr>
+					</tbody>
+				</table>
+			</div>
+		</div>
+	</div>
+</section>
+
+<section class="s" id="update" aria-labelledby="update-title">
+	<div class="wrap">
+		<div class="s-head">
+			<h2 id="update-title">Update, uninstall, platforms</h2>
+			<p>pk checks for a new release once a day and tells you when one is available.</p>
+		</div>
+		<div class="plat">
+			<div>
+				<h3>Update</h3>
+				<ul>
+					<li>Install script: <code>pk update</code></li>
+					<li>Homebrew: <code>brew upgrade pk</code></li>
+					<li>A specific version: add <code>PK_VERSION=v1.0.0</code> before <code>bash</code> in the install command</li>
+				</ul>
+			</div>
+			<div>
+				<h3>Uninstall</h3>
+				<ul>
+					<li>Remove saved keys first: <code>pk logout</code></li>
+					<li>Install script: <code>rm ~/.local/bin/pk</code></li>
+					<li>Homebrew: <code>brew uninstall pk</code></li>
+					<li>Settings and sessions: delete <code>~/.pk</code> on macOS, or <code>~/.config/pk</code>, <code>~/.local/state/pk</code> and <code>~/.cache/pk</code> on Linux</li>
+				</ul>
+			</div>
+			<div>
+				<h3 id="runs-title">Supported systems</h3>
+				<table aria-labelledby="runs-title">
+					<thead><tr><th scope="col">System</th><th scope="col">Requirements</th></tr></thead>
+					<tbody>
+						<tr><td>macOS 13 or later</td><td>Apple silicon or Intel</td></tr>
+						<tr><td>Linux</td><td>x64 or arm64 with glibc 2.35 or later, such as Ubuntu 22.04, Debian 12 or Fedora 36</td></tr>
+						<tr><td>Windows</td><td>WSL 2 with Ubuntu 22.04 or later</td></tr>
+					</tbody>
+				</table>
+				<p class="note">pk doesn't run on Alpine or other musl-based Linux distributions.</p>
+			</div>
+		</div>
+	</div>
+</section>
+
+<section class="end" aria-labelledby="end-title">
+	<div class="wrap">
+		<h2 id="end-title">Install pk,<br>open a project.</h2>
+		<div>
+			<p>pk is free and open source under the MIT license. Read the code, report an issue or send a fix.</p>
+			<div class="install">
+				<div class="cmdline">
+					<code title="curl -fsSL https://pawanannepu.github.io/pk/install.sh | bash"><span class="p">$ </span>curl -fsSL <span class="u">https://pawanannepu.github.io/pk/install.sh</span> | bash</code>
+					<button type="button" class="copy" data-copy="curl -fsSL https://pawanannepu.github.io/pk/install.sh | bash" aria-label="Copy the install command">Copy</button>
 				</div>
 			</div>
+			<div class="links"><a href="https://github.com/pawanannepu/pk">View the code on GitHub</a><a href="https://github.com/pawanannepu/pk/releases">See all releases</a><a href="https://github.com/pawanannepu/pk/blob/main/CHANGELOG.md">Read the changelog</a></div>
 		</div>
-	</section>
-
-	<section id="update" aria-labelledby="update-title">
-		<div class="wrap">
-			<h2 id="update-title">Update, uninstall and platforms</h2>
-			<p class="sub">pk checks for a new release once a day and tells you when one is out.</p>
-			<div class="split">
-				<div class="card">
-					<h3>Update</h3>
-					<ul class="plain">
-						<li>Install script: <code>pk update</code></li>
-						<li>Homebrew: <code>brew upgrade pk</code></li>
-						<li>A given version: <code>PK_VERSION=v1.0.0</code> before the install command</li>
-					</ul>
-					<h3 style="margin-top:22px">Uninstall</h3>
-					<ul class="plain">
-						<li>Remove saved keys first: <code>pk logout &lt;provider&gt;</code></li>
-						<li>Install script: <code>rm ~/.local/bin/pk</code></li>
-						<li>Homebrew: <code>brew uninstall pk</code></li>
-						<li>Settings and sessions: <code>~/.pk</code> on macOS; <code>~/.config/pk</code>, <code>~/.local/state/pk</code> and <code>~/.cache/pk</code> on Linux</li>
-					</ul>
-				</div>
-				<div class="card table-card">
-					<table>
-						<thead><tr><th scope="col">System</th><th scope="col">CPUs</th><th scope="col">Minimum</th></tr></thead>
-						<tbody>
-							<tr><td>macOS</td><td>Apple silicon, Intel</td><td>macOS 13</td></tr>
-							<tr><td>Linux</td><td>x64, arm64</td><td>glibc 2.35: Ubuntu 22.04, Debian 12, Fedora 36</td></tr>
-							<tr><td>Windows</td><td>x64, arm64</td><td>Through WSL 2 with Ubuntu 22.04 or newer</td></tr>
-						</tbody>
-					</table>
-					<p class="note" style="color:var(--muted);margin:14px 0 12px">Alpine and other musl based Linux are not supported.</p>
-				</div>
-			</div>
-		</div>
-	</section>
-
-	<section class="close" aria-labelledby="close-title">
-		<div class="wrap">
-			<svg aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 14 16" shape-rendering="crispEdges"><rect x="5" y="0" width="4" height="1" fill="#FF8A7A"/><rect x="5" y="1" width="4" height="1" fill="#FF8A7A"/><rect x="6" y="2" width="2" height="1" fill="#FF8A7A"/><rect x="2" y="3" width="10" height="1" fill="#FF5A4A"/><rect x="1" y="4" width="3" height="1" fill="#FF5A4A"/><rect x="4" y="4" width="9" height="1" fill="#E8302A"/><rect x="0" y="5" width="2" height="1" fill="#FF5A4A"/><rect x="2" y="5" width="11" height="1" fill="#E8302A"/><rect x="13" y="5" width="1" height="1" fill="#A81C18"/><rect x="0" y="6" width="1" height="1" fill="#FF5A4A"/><rect x="1" y="6" width="1" height="1" fill="#E8302A"/><rect x="2" y="6" width="10" height="1" fill="#1A0908"/><rect x="12" y="6" width="1" height="1" fill="#E8302A"/><rect x="13" y="6" width="1" height="1" fill="#A81C18"/><rect x="0" y="7" width="2" height="1" fill="#E8302A"/><rect x="2" y="7" width="2" height="1" fill="#1A0908"/><rect x="4" y="7" width="2" height="1" fill="#FFE3DE"/><rect x="6" y="7" width="6" height="1" fill="#1A0908"/><rect x="12" y="7" width="1" height="1" fill="#E8302A"/><rect x="13" y="7" width="1" height="1" fill="#A81C18"/><rect x="0" y="8" width="2" height="1" fill="#E8302A"/><rect x="2" y="8" width="3" height="1" fill="#1A0908"/><rect x="5" y="8" width="2" height="1" fill="#FFE3DE"/><rect x="7" y="8" width="5" height="1" fill="#1A0908"/><rect x="12" y="8" width="1" height="1" fill="#E8302A"/><rect x="13" y="8" width="1" height="1" fill="#A81C18"/><rect x="0" y="9" width="2" height="1" fill="#E8302A"/><rect x="2" y="9" width="2" height="1" fill="#1A0908"/><rect x="4" y="9" width="2" height="1" fill="#FFE3DE"/><rect x="6" y="9" width="2" height="1" fill="#1A0908"/><rect x="8" y="9" width="3" height="1" fill="#FFE3DE" class="cur"/><rect x="11" y="9" width="1" height="1" fill="#1A0908"/><rect x="12" y="9" width="1" height="1" fill="#E8302A"/><rect x="13" y="9" width="1" height="1" fill="#A81C18"/><rect x="0" y="10" width="2" height="1" fill="#E8302A"/><rect x="2" y="10" width="10" height="1" fill="#1A0908"/><rect x="12" y="10" width="1" height="1" fill="#E8302A"/><rect x="13" y="10" width="1" height="1" fill="#A81C18"/><rect x="0" y="11" width="12" height="1" fill="#E8302A"/><rect x="12" y="11" width="2" height="1" fill="#A81C18"/><rect x="1" y="12" width="1" height="1" fill="#E8302A"/><rect x="2" y="12" width="11" height="1" fill="#A81C18"/><rect x="2" y="13" width="10" height="1" fill="#A81C18"/><rect x="5" y="14" width="4" height="1" fill="#7A1210"/><rect x="6" y="15" width="2" height="1" fill="#815413"/></svg>
-			<h2 id="close-title">Install pk and open a project</h2>
-			<p class="sub">Free and open source under the MIT license. Read the code, file an issue, or send a fix.</p>
-			<div class="cmd"><code><span class="k">curl</span> <span class="f">-fsSL</span> <span class="u">https://pawanannepu.github.io/pk/install.sh</span> | <span class="k">bash</span></code><button class="copy" type="button" data-copy="curl -fsSL https://pawanannepu.github.io/pk/install.sh | bash" aria-label="Copy the install command"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg></button></div>
-			<div class="btns">
-				<a class="btn primary" href="https://github.com/pawanannepu/pk">View the code on GitHub</a>
-				<a class="btn" href="https://github.com/pawanannepu/pk/releases">See all releases</a>
-			</div>
-		</div>
-	</section>
+	</div>
+	<div class="end-art"><canvas class="dither" data-scene="dusk" data-cell="3" role="img" aria-label="Illustration: the pk mascot floating over a ridge as the sun sets"></canvas></div>
+</section>
 </main>
 
 <footer>
 	<div class="wrap">
-		<span>pk · MIT license</span>
-		<span><a href="https://github.com/pawanannepu/pk">GitHub</a> · <a href="https://github.com/pawanannepu/pk/issues">Issues</a> · <a href="https://github.com/pawanannepu/pk/blob/main/CHANGELOG.md">Changelog</a></span>
+		<span>pk, <a href="https://github.com/pawanannepu/pk/blob/main/LICENSE">MIT license</a></span>
+		<nav aria-label="Project links"><a href="https://github.com/pawanannepu/pk">GitHub</a><a href="https://github.com/pawanannepu/pk/issues">Issues</a><a href="https://github.com/pawanannepu/pk/blob/main/CHANGELOG.md">Changelog</a><a href="https://github.com/pawanannepu/pk/releases">Releases</a></nav>
 	</div>
 </footer>
 
 <script>
-// Install tabs: click or arrow keys; the selected tab is the only one in the Tab order.
+// ---- mascot pixel map (from site/favicon.svg) ----
+const MASCOT_RECTS = [[5,0,4,"k"],[5,1,4,"k"],[6,2,2,"k"],[2,3,10,"l"],[1,4,3,"l"],[4,4,9,"b"],[0,5,2,"l"],[2,5,11,"b"],[13,5,1,"s"],[0,6,1,"l"],[1,6,1,"b"],[2,6,10,"x"],[12,6,1,"b"],[13,6,1,"s"],[0,7,2,"b"],[2,7,2,"x"],[4,7,2,"p"],[6,7,6,"x"],[12,7,1,"b"],[13,7,1,"s"],[0,8,2,"b"],[2,8,3,"x"],[5,8,2,"p"],[7,8,5,"x"],[12,8,1,"b"],[13,8,1,"s"],[0,9,2,"b"],[2,9,2,"x"],[4,9,2,"p"],[6,9,2,"x"],[8,9,3,"p"],[11,9,1,"x"],[12,9,1,"b"],[13,9,1,"s"],[0,10,2,"b"],[2,10,10,"x"],[12,10,1,"b"],[13,10,1,"s"],[0,11,12,"b"],[12,11,2,"s"],[1,12,1,"b"],[2,12,11,"s"],[2,13,10,"s"],[5,14,4,"d"],[6,15,2,"t"]];
+const LOGO_FILL = { k: "#FF8A7A", l: "#FF5A4A", b: "#E8302A", s: "#A81C18", x: "#1A0908", p: "#FFE3DE", d: "#7A1210", t: "#815413" };
+document.getElementById("logo").innerHTML = MASCOT_RECTS.map(([x, y, w, c]) => `<rect x="${x}" y="${y}" width="${w}" height="1" fill="${LOGO_FILL[c]}"/>`).join("");
+// ink densities [red, blue] for each mascot colour, as a two-ink riso print
+const MASCOT_INK = { k: [0.42, 0], l: [0.62, 0], b: [0.9, 0.04], s: [1, 0.42], x: [1, 1], p: [0, 0], d: [1, 0.7], t: [0.55, 0.25] };
+const MASCOT = (() => { const g = []; for (const [x, y, w, c] of MASCOT_RECTS) for (let i = 0; i < w; i++) g.push([x + i, y, c]); const m = new Map(g.map(([x, y, c]) => [`${x},${y}`, c])); return (x, y) => m.get(`${x},${y}`); })();
+
+// ---- inks ----
+const PAPER = [245, 246, 241], RED = [232, 64, 47], BLUE = [51, 82, 168];
+const B8 = [0,32,8,40,2,34,10,42,48,16,56,24,50,18,58,26,12,44,4,36,14,46,6,38,60,28,52,20,62,30,54,22,3,35,11,43,1,33,9,41,51,19,59,27,49,17,57,25,15,47,7,39,13,45,5,37,63,31,55,23,61,29,53,21].map(v => (v + 0.5) / 64);
+const bayer = (x, y) => B8[(y & 7) * 8 + (x & 7)];
+
+// ---- noise ----
+const hash = (n) => { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); };
+const hash2 = (x, y) => { const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return s - Math.floor(s); };
+const sm = (t) => t * t * (3 - 2 * t);
+const noise1 = (x) => { const i = Math.floor(x), f = x - i; return hash(i) + (hash(i + 1) - hash(i)) * sm(f); };
+const fbm1 = (x, o = 5) => { let a = 0.5, s = 0, t = 0; for (let i = 0; i < o; i++) { s += a * noise1(x); t += a; x *= 2.03; a *= 0.5; } return s / t; };
+const noise2 = (x, y) => { const i = Math.floor(x), j = Math.floor(y), u = sm(x - i), v = sm(y - j); const a = hash2(i, j), b = hash2(i + 1, j), c = hash2(i, j + 1), d = hash2(i + 1, j + 1); return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v; };
+const fbm2 = (x, y, o = 4) => { let a = 0.5, s = 0, t = 0; for (let i = 0; i < o; i++) { s += a * noise2(x, y); t += a; x *= 2.01; y *= 2.01; a *= 0.5; } return s / t; };
+const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
+
+// ---- landscape scene, shared by hero and dusk ----
+function landscape(o) {
+	return (W, H) => {
+		const sun = { x: o.sunX * W, y: o.sunY * H, r: o.sunR * Math.min(W, H) };
+		const layers = o.layers.map((L) => {
+			const h = new Float32Array(W + 2);
+			for (let x = 0; x < W + 2; x++) h[x] = (L.base - L.amp * fbm1(x * L.freq / W * 4 + L.seed, L.oct || 4) ** (L.pow || 1.6)) * H;
+			return { ...L, h };
+		});
+		const m = o.mascot && { s: Math.max(2, Math.round(o.mascot.s * H)), x: Math.round(o.mascot.x * W), y: Math.round(o.mascot.y * H) };
+		return (x, y) => {
+			const v = y / H;
+			let r = 0, b = 0;
+			// sky: blue ink only, heavy at the top; the glow around the sun is bare paper
+			const d = Math.hypot(x - sun.x, y - sun.y) / sun.r;
+			b = o.skyTop * clamp(1 - v / o.horizon) ** 1.1 + 0.06;
+			b *= clamp((d - 1.05) / 1.5);
+			const cl = fbm2(x / W * 2.4 + 9, y / H * 10, 3);
+			const band = clamp((cl - 0.55) * 6) * clamp(1 - Math.abs(v - o.cloudY) / 0.16);
+			b = clamp(b * (1 - band) + band * 0.08);
+			// sun: red ink, cut by paper stripes in its lower half
+			if (d < 1) {
+				const k = (y - sun.y) / sun.r;
+				const stripe = o.sunStripes && k > 0.1 && ((y - sun.y) % Math.max(3, Math.round(sun.r * (0.2 - k * 0.08)))) < Math.max(1, Math.round(sun.r * k * 0.1));
+				r = stripe ? 0 : 0.9; b = 0;
+			}
+			// ridges, far to near: blue, lit faces lighter, crest drawn as a solid line, fog in the valleys
+			for (const L of layers) {
+				const hy = L.h[x + 1];
+				if (y >= hy) {
+					const slope = (L.h[x + 2] - L.h[x]) * 0.5;
+					const facing = x < sun.x ? -slope : slope;
+					const lit = clamp(0.5 + facing * L.shade);
+					const fog = clamp((y - hy) / (H * L.fog));
+					b = clamp(L.blue - lit * L.lightB - fog * L.fogAmt);
+					r = clamp(L.red * (1 - lit) * (1 - fog));
+					if (y - hy < 1.2) { b = 1; r = L.edgeR || 0; }
+				}
+			}
+			// mascot, drawn in its own pixels
+			if (m) {
+				const mx = Math.floor((x - m.x) / m.s), my = Math.floor((y - m.y) / m.s);
+				const c = MASCOT(mx, my);
+				if (c) { [r, b] = MASCOT_INK[c]; }
+				else if (o.mascot.rope && my >= 16) {
+					// two hanging lines down to a tiny basket
+					const lx = x - m.x, base = 16 * m.s;
+					const ry = y - m.y - base;
+					if (ry < m.s * 3.2) {
+						const l1 = Math.round(6 * m.s + (ry / (m.s * 3.2)) * -1.2 * m.s), l2 = Math.round(8 * m.s - 1 + (ry / (m.s * 3.2)) * 1.2 * m.s);
+						if (lx === l1 || lx === l2) { r = 1; b = 1; }
+					} else if (ry < m.s * 4.2 && lx >= 4.6 * m.s && lx < 9.4 * m.s) { r = 0.95; b = 0.9; }
+				}
+			}
+			return [r, b];
+		};
+	};
+}
+
+// ---- tiny SDF ray marcher for spot illustrations ----
+const V = { add: (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]], sub: (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], mul: (a, s) => [a[0] * s, a[1] * s, a[2] * s], dot: (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], len: (a) => Math.hypot(a[0], a[1], a[2]), norm: (a) => { const l = Math.hypot(a[0], a[1], a[2]); return [a[0] / l, a[1] / l, a[2] / l]; } };
+const rotY = (p, a) => { const c = Math.cos(a), s = Math.sin(a); return [c * p[0] + s * p[2], p[1], -s * p[0] + c * p[2]]; };
+const rotX = (p, a) => { const c = Math.cos(a), s = Math.sin(a); return [p[0], c * p[1] - s * p[2], s * p[1] + c * p[2]]; };
+const rotZ = (p, a) => { const c = Math.cos(a), s = Math.sin(a); return [c * p[0] - s * p[1], s * p[0] + c * p[1], p[2]]; };
+const sdBox = (p, b, r = 0) => { const q = [Math.abs(p[0]) - b[0] + r, Math.abs(p[1]) - b[1] + r, Math.abs(p[2]) - b[2] + r]; return Math.hypot(Math.max(q[0], 0), Math.max(q[1], 0), Math.max(q[2], 0)) + Math.min(Math.max(q[0], q[1], q[2]), 0) - r; };
+const sdTorus = (p, R, r) => Math.hypot(Math.hypot(p[0], p[1]) - R, p[2]) - r;
+
+function object(sdf) {
+	return (W, H) => {
+		const cam = [0, 0, -6], light = V.norm([-0.6, 0.8, -0.5]);
+		return (x, y) => {
+			const u = (x - W / 2) / H * 1.75, v = -(y - H * 0.45) / H * 1.75;
+			const rd = V.norm([u, v, 2.6]);
+			let t = 0, hit = false, p;
+			for (let i = 0; i < 90; i++) { p = V.add(cam, V.mul(rd, t)); const d = sdf(p).d; if (d < 0.002) { hit = true; break; } t += d; if (t > 14) break; }
+			// ground shadow: blue ink ellipse
+			const gy = (y - H * 0.84) / (H * 0.07), gx = (x - W / 2) / (W * 0.3);
+			const sh = clamp(1 - Math.hypot(gx, gy)) * 0.55;
+			if (!hit) return [0, sh];
+			const e = 0.002, h = sdf(p);
+			const n = V.norm([sdf(V.add(p, [e, 0, 0])).d - sdf(V.sub(p, [e, 0, 0])).d, sdf(V.add(p, [0, e, 0])).d - sdf(V.sub(p, [0, e, 0])).d, sdf(V.add(p, [0, 0, e])).d - sdf(V.sub(p, [0, 0, e])).d]);
+			const dif = clamp(V.dot(n, light));
+			const rim = (1 - clamp(-V.dot(n, rd))) ** 3;
+			const tone = clamp(1 - dif * 0.95 - rim * 0.2);
+			const mat = h.m || "red";
+			if (mat === "red") return [clamp(0.18 + tone * 0.82), clamp(tone - 0.45) * 0.9];
+			if (mat === "blue") return [clamp(tone - 0.55) * 0.8, clamp(0.22 + tone * 0.78)];
+			if (mat === "dark") return [0.95, 0.95];
+			if (mat === "paper") return [0, clamp(tone - 0.4) * 0.6];
+			return [tone, tone];
+		};
+	};
+}
+const sceneCube = object((p) => {
+	const q = rotX(rotY(p, 0.62), -0.5);
+	const d = sdBox(q, [0.95, 0.95, 0.95], 0.08);
+	// the screen with a prompt on the front face
+	const f = sdBox(V.sub(q, [0, 0, -0.96]), [0.62, 0.42, 0.04], 0.03);
+	if (f < 0.005 && d < 0.01) {
+		const px = q[0], py = q[1];
+		const chev = Math.abs(py) < 0.2 && Math.abs(px + 0.3 - (0.2 - Math.abs(py)) ) < 0.06;
+		const cur = px > 0.0 && px < 0.3 && py < -0.12 && py > -0.2;
+		return { d, m: chev || cur ? "paper" : "dark" };
+	}
+	return { d, m: "red" };
+});
+const sceneKey = object((p) => {
+	const q = rotZ(rotY(p, -0.45), 0.35);
+	const ring = sdTorus(V.sub(q, [-0.95, 0, 0]), 0.52, 0.17);
+	const shaft = sdBox(V.sub(q, [0.55, 0, 0]), [1.05, 0.11, 0.11], 0.05);
+	const t1 = sdBox(V.sub(q, [1.35, -0.26, 0]), [0.08, 0.2, 0.1], 0.03);
+	const t2 = sdBox(V.sub(q, [1.0, -0.22, 0]), [0.08, 0.15, 0.1], 0.03);
+	const key = Math.min(ring, shaft, t1, t2);
+	const chip = sdBox(V.sub(rotY(p, 0.5), [0.5, -0.88, 0.6]), [0.5, 0.06, 0.38], 0.04);
+	return key < chip ? { d: key, m: "red" } : { d: chip, m: "blue" };
+});
+const sceneFolder = object((p) => {
+	const q = rotX(rotY(p, 0.38), -0.22);
+	const back = Math.min(sdBox(V.sub(q, [0, 0.0, 0.18]), [1.25, 0.85, 0.06], 0.05), sdBox(V.sub(q, [-0.72, 0.92, 0.18]), [0.5, 0.16, 0.06], 0.05));
+	const sheet = sdBox(V.sub(q, [0.08, 0.16, 0.06]), [1.05, 0.72, 0.025], 0.01);
+	const fq = rotX(V.sub(q, [0, -0.85, 0]), 0.32);
+	const front = sdBox(V.sub(fq, [0, 0.62, -0.06]), [1.3, 0.64, 0.06], 0.05);
+	const m = Math.min(back, sheet, front);
+	return { d: m, m: m === sheet ? "paper" : m === front ? "red" : "blue" };
+});
+// permission scale: blue (asks more) to red (acts alone), with five stops
+const sceneScale = (W, H) => (x, y) => {
+	const u = x / W;
+	const b = clamp(0.95 - u * 1.15);
+	const r = clamp((u - 0.12) * 1.15);
+	const wobble = (fbm2(x * 0.05, y * 0.12) - 0.5) * 0.25;
+	return [clamp(r + wobble * r), clamp(b + wobble * b)];
+};
+// showcase backdrop: blue ink field with a red sun rising behind the terminal
+const sceneBackdrop = (W, H) => (x, y) => {
+	const u = x / W, v = y / H;
+	const cy = H * 1.02, R = W * 0.4, d = Math.hypot(x - W / 2, y - cy) / R;
+	let b = clamp(0.82 + (fbm2(u * 3, v * 2, 3) - 0.5) * 0.16 - v * 0.08);
+	b *= clamp((d - 1.03) / 0.5);
+	let r = 0;
+	if (d < 1) { const stripe = y > cy - R * 0.32 && (y % 7) < 1 + Math.floor((y - (cy - R * 0.32)) / (R * 0.08)); r = stripe ? 0 : 0.9; b = 0; }
+	return [r, b];
+};
+const SCENES = {
+	hero: landscape({
+		sunX: 0.64, sunY: 0.46, sunR: 0.27, sunStripes: true, horizon: 0.66, skyTop: 0.62, cloudY: 0.34,
+		mascot: { s: 0.0125, x: 0.14, y: 0.16, rope: true },
+		layers: [
+			{ base: 0.7, amp: 0.3, freq: 0.6, seed: 3.1, shade: 1.6, blue: 0.4, red: 0.0, lightB: 0.28, fog: 0.14, fogAmt: 0.3, oct: 3 },
+			{ base: 0.86, amp: 0.3, freq: 0.9, seed: 11.7, shade: 1.3, blue: 0.68, red: 0.0, lightB: 0.4, fog: 0.16, fogAmt: 0.4, oct: 4 },
+			{ base: 1.0, amp: 0.26, freq: 1.3, seed: 27.3, shade: 1.1, blue: 0.95, red: 0.75, lightB: 0.4, fog: 0.5, fogAmt: 0.1, edgeR: 1, oct: 4 },
+		],
+	}),
+	dusk: landscape({
+		sunX: 0.7, sunY: 0.74, sunR: 0.42, sunStripes: true, horizon: 0.74, skyTop: 0.75, cloudY: 0.4,
+		mascot: { s: 0.016, x: 0.16, y: 0.18, rope: true },
+		layers: [
+			{ base: 0.78, amp: 0.22, freq: 1.0, seed: 41.2, shade: 1.5, blue: 0.5, red: 0.0, lightB: 0.3, fog: 0.15, fogAmt: 0.35, oct: 3 },
+			{ base: 0.96, amp: 0.22, freq: 1.6, seed: 5.4, shade: 1.1, blue: 0.95, red: 0.75, lightB: 0.4, fog: 0.5, fogAmt: 0.1, edgeR: 1, oct: 4 },
+		],
+	}),
+	cube: sceneCube, key: sceneKey, folder: sceneFolder, scale: sceneScale, backdrop: sceneBackdrop,
+};
+
+function paint(cv) {
+	const cell = +cv.dataset.cell || 3;
+	const rect = cv.getBoundingClientRect();
+	const W = Math.max(8, Math.round(rect.width / cell)), H = Math.max(8, Math.round(rect.height / cell));
+	cv.width = W; cv.height = H;
+	const ctx = cv.getContext("2d");
+	const img = ctx.createImageData(W, H);
+	const f = SCENES[cv.dataset.scene](W, H);
+	const transparentPaper = cv.dataset.scene !== "hero" && cv.dataset.scene !== "dusk" && cv.dataset.scene !== "backdrop" && cv.dataset.scene !== "scale";
+	for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+		const [r, b] = f(x, y);
+		// red and blue are separate screens; blue is offset by one cell for a slight misregistration
+		const onR = r > bayer(x, y);
+		const onB = b > bayer(x + 3, y + 5);
+		let c = PAPER.slice();
+		if (onR) c = c.map((v, i) => v * RED[i] / 255);
+		if (onB) c = c.map((v, i) => v * BLUE[i] / 255);
+		const k = (y * W + x) * 4;
+		img.data[k] = c[0]; img.data[k + 1] = c[1]; img.data[k + 2] = c[2];
+		img.data[k + 3] = transparentPaper && !onR && !onB ? 0 : 255;
+	}
+	ctx.putImageData(img, 0, 0);
+}
+function paintAll() { document.querySelectorAll("canvas.dither").forEach(paint); document.documentElement.dataset.painted = "1"; }
+document.fonts.ready.then(paintAll);
+// Repaint after a resize, once the size settles, so the art stays sharp at every width.
+let lastWidth = window.innerWidth, resizeTimer;
+window.addEventListener("resize", () => {
+	if (window.innerWidth === lastWidth) return;
+	lastWidth = window.innerWidth;
+	clearTimeout(resizeTimer);
+	resizeTimer = setTimeout(paintAll, 200);
+});
+
+// ---- install tabs: click or arrow keys; only the selected tab is in the Tab order ----
 (() => {
 	const tabs = [...document.querySelectorAll('[role="tab"]')];
 	const select = (tab) => {
 		for (const t of tabs) {
-			const on = t === tab;
+			const on = t === tab, id = t.getAttribute("aria-controls");
 			t.setAttribute("aria-selected", String(on));
 			t.tabIndex = on ? 0 : -1;
-			document.getElementById(t.getAttribute("aria-controls")).hidden = !on;
+			document.getElementById(id).hidden = !on;
+			document.querySelector(`.install-note[data-for="${id}"]`).hidden = !on;
 		}
 	};
 	tabs.forEach((tab, i) => {
@@ -495,25 +876,21 @@ footer a:hover { color: var(--ink); text-decoration: underline; }
 			next.focus();
 		});
 	});
-	// Windows visitors see the WSL tab first.
-	if (/Windows/i.test(navigator.userAgent)) select(document.getElementById("tab-win"));
+	// Visitors on Windows see the WSL steps first.
+	if (/Windows/i.test(navigator.userAgent)) select(document.getElementById("tab-wsl"));
 })();
 
-// Copy buttons: copy the command and say so for a moment.
+// ---- copy buttons: copy the full command, then confirm for a moment ----
 for (const button of document.querySelectorAll(".copy")) {
-	const icon = button.innerHTML;
 	button.addEventListener("click", async () => {
 		try {
 			await navigator.clipboard.writeText(button.dataset.copy);
-			button.classList.add("done");
 			button.textContent = "Copied";
+			button.classList.add("done");
 		} catch {
 			button.textContent = "Select it";
 		}
-		setTimeout(() => {
-			button.classList.remove("done");
-			button.innerHTML = icon;
-		}, 1600);
+		setTimeout(() => { button.textContent = "Copy"; button.classList.remove("done"); }, 1600);
 	});
 }
 </script>
