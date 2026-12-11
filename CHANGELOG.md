@@ -6,6 +6,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.2] - 2026-12-11
+
+### Fixed
+
+- The context window pk shows is now the model's real one. For OpenAI and xAI models, whose own model lists leave it out, pk reads it from OpenRouter's public model list. When pk cannot learn a model's window (for example a local Ollama or LM Studio model), the screen shows it as unknown instead of a made-up 128k; set `contextWindow` under `models` in your settings to give it.
+- The start notice now names a model whose context window pk does not know, even when its price is known.
+- When a provider's model list arrives after pk starts, the main model's context window updates before the next request instead of keeping the default for the whole session.
+- The logo on the start screen no longer shows broken lines and gaps in macOS Terminal: there pk draws it with whole cells at twice the size.
+- The logo's tip is amber (`#F8B020`), matching the design.
+- The TOKENS panel says `1 call` instead of `1 calls`.
+
 ## [1.0.1] - 2026-12-10
 
 ### Changed
