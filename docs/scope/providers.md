@@ -24,11 +24,12 @@ spec [0004](../specs/0004-provider-layer-openai-adapter/index.md) · code in [pa
 ### 18. Login & keychain storage · in-progress
 `pk login` and `/login` add a provider and store its API key in the OS keychain (macOS Keychain, Linux Secret Service), never in plain text, config files or logs.
 **Done when:** a user logs in once and pk works across restarts; secrets never appear in files, logs, session transcripts, errors or headless JSON; logout removes them; a clear message shows when no keychain is available. (basis: secrets belong in the OS credential store)
-spec [0017](../specs/0017-login-keychain.md) · code in packages/cli/src/keychain.ts (KeyStore for security and secret-tool), login.ts (pk login/logout, /login, /logout), secret-input.ts; resolveApiKey keychain lookup in packages/provider/src/keys.ts; TUI secret field in shell.tsx
+spec [0017](../specs/0017-login-keychain.md) · code in packages/cli/src/keychain.ts (KeyStore for security and secret-tool), login.ts (pk login/logout, /login, /logout), reset.ts (pk reset), secret-input.ts; resolveApiKey keychain lookup in packages/provider/src/keys.ts; TUI secret field in shell.tsx
 - [x] Design it (spec): `/architect login & keychain storage`
 - [x] Build it: `/develop login & keychain storage`
   - [x] The keychain lookup in resolveApiKey, the KeyStore for macOS and Linux with a fake runner, key validation, tests (AC-1 to AC-3, AC-6)
   - [x] pk login and logout, the TUI secret field with /login and /logout, cache and redaction wiring, tests (AC-4, AC-5, AC-7, AC-8)
+  - [x] pk reset removes every saved key with pk's settings and data, tests (AC-4 amendment, v1.0.3)
 - [ ] Verify it: `/check verify login & keychain storage`
 - [ ] Test it: `/test login & keychain storage`
 - [ ] Review it (fresh model): `/check review login & keychain storage`

@@ -13,7 +13,8 @@ spec [0028](../specs/0028-release-distribution.md)
   - [x] License, clean room statement, README
   - [x] Install script, release helpers and constant
   - [x] Release workflow
-  - [x] Shipped: v1.0.0 (2026-12-09), v1.0.1 (2026-12-10) and v1.0.2 (2026-12-11), each published by the `release` workflow from its tag
+  - [x] `pk reset` for a clean uninstall: `brew uninstall` removes only the binary (v1.0.3)
+  - [x] Shipped: v1.0.0 (2026-12-09), v1.0.1 (2026-12-10), v1.0.2 and v1.0.3 (2026-12-11), each published by the `release` workflow from its tag
 - [ ] Verify it: `/check verify release & distribution`
 - [ ] Test it: `/test release & distribution`
 - [ ] Review it (fresh model): `/check review release & distribution`

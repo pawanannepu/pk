@@ -4,6 +4,8 @@
 
 The `pk` binary entry and composition root: commander, the provider registry (the only importer of adapter packages), the tool list for `agent`, the `AppServices` object for `tui`, signals, terminal restore, the exit code table, and the native library home. Built by #1: `--version`, `--help`, exit codes, platform check, process guard, `ensureNativeHome()`.
 
+Commands (all in `src/program.ts`): bare `pk` (the screen), `pk -p` (headless, `src/headless-run.ts`), `pk login` and `pk logout` (`src/login.ts`), `pk reset` (`src/reset.ts`), `pk update` (`src/update.ts`), and the hidden `__tui-smoke` and `__tui-demo`.
+
 ## Stack
 
 - Composition root: may use Bun types and any `@pk/*` except `bench`. `commander` 15.1.0.
@@ -30,11 +32,13 @@ Root `## Rules` apply here. In addition:
 
 - Module level code must stay free of side effects: `ensureNativeHome()` must run first in any handler that loads `@pk/tui`, before the logger, the process guard, or any stdio.
 - In the compiled binary, interactive paths self exec (`process.execve`) with a private `BUN_TMPDIR`; read spec 0001 _Process behavior_ before touching `native-home.ts` or `process-guard.ts`.
+- `pk reset` deletes whole `paths()` folders and every keychain entry pk knows. Keep `isRemovableDataDir` in front of any removal (it refuses the home folder and folders that hold it), and keep the `yes` prompt: a broad `PK_HOME` or `XDG_*` value must never cost someone their home folder.
 
 ## Related specs
 
 - [spec 0001](../../docs/specs/0001-stack-architecture/index.md) (process behavior, native library home)
 - [spec 0004](../../docs/specs/0004-provider-layer-openai-adapter/index.md) (provider registry, key sources, `PK_FAKE_SCRIPT`)
 - [spec 0006](../../docs/specs/0006-permission-prompts-modes/index.md) (startup mode flags)
+- [spec 0017](../../docs/specs/0017-login-keychain.md) (keychain, `pk login`, `pk logout`, `pk reset`)
 
 _Drafted by /audit from the repo, worth a quick human pass. Edit freely: once a line stops matching this draft, later runs treat it as curated and will flag rather than overwrite it._
