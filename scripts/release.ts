@@ -137,6 +137,9 @@ ${block("on_linux")}
       Get started:
         pk login   connect a model provider (or set a key such as ANTHROPIC_API_KEY)
         pk         start pk inside any project folder
+
+      brew uninstall pk keeps your saved keys, settings and chats.
+      To remove them too, run pk reset before uninstalling.
     EOS
   end
 

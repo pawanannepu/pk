@@ -1,6 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, realpathSync } from "node:fs";
-import { open, readdir, readFile, stat, unlink } from "node:fs/promises";
+import { open, readdir, readFile, rm, stat, unlink } from "node:fs/promises";
 import { homedir, release } from "node:os";
 import { join } from "node:path";
 import { type AgentSession, localDate } from "@pk/agent";
@@ -79,8 +79,9 @@ import { gatherContext, type RunGit } from "./project-context.ts";
 import { promptVersionFrom } from "./prompt-version.ts";
 import { BUILTIN_PROVIDERS } from "./providers.ts";
 import { PK_RELEASE_REPO } from "./release.ts";
+import { runReset } from "./reset.ts";
 import type { SandboxProbe } from "./sandbox-setup.ts";
-import { readSecret, runTool } from "./secret-input.ts";
+import { readLine, readSecret, runTool } from "./secret-input.ts";
 import {
 	closeWithin,
 	modelCommandDeps,
@@ -1000,6 +1001,47 @@ export async function main(
 					err: (text) => io.stderr.write(text),
 				},
 				subscriptions: SUBSCRIPTION_PROVIDERS,
+			});
+		});
+	program
+		.command("reset")
+		.description(
+			"remove pk's saved keys, settings, chats and caches for a fresh start",
+		)
+		.option("-y, --yes", "remove without asking")
+		.action(async (options: { yes?: boolean }) => {
+			const home = homedir();
+			const projectRoot = realpathSync(
+				findProjectRoot(process.cwd(), home, existsSync),
+			);
+			const settings = await loadScreenSettings(
+				projectRoot,
+				home,
+				true,
+				silentLogger,
+			);
+			const dirs = paths();
+			exitCode = await runReset({
+				settings,
+				store: createKeyStore(process.platform, runTool),
+				dirs: [dirs.config, dirs.state, dirs.cache],
+				...(projectRoot === home
+					? {}
+					: {
+							projectLocal: join(projectRoot, ".pk", "settings.local.json"),
+						}),
+				home,
+				yes: options.yes === true,
+				interactive: process.stdin.isTTY === true,
+				subscriptions: SUBSCRIPTION_PROVIDERS.map((p) => p.id),
+				getEnv: (name) => io.env[name],
+				exists: existsSync,
+				remove: (path) => rm(path, { recursive: true, force: true }),
+				io: {
+					out: (text) => io.stdout.write(text),
+					err: (text) => io.stderr.write(text),
+					ask: (prompt) => readLine(prompt, (text) => io.stderr.write(text)),
+				},
 			});
 		});
 	program

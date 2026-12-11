@@ -49,6 +49,24 @@ export async function readSecret(
 	}
 }
 
+/** Reads one line from the terminal, echoed as typed; `undefined` when input ends or is cancelled. */
+export async function readLine(
+	prompt: string,
+	write: (text: string) => void,
+): Promise<string | undefined> {
+	const { createInterface } = await import("node:readline");
+	const rl = createInterface({ input: process.stdin, terminal: false });
+	write(prompt);
+	try {
+		return await new Promise<string | undefined>((resolve) => {
+			rl.once("line", (line) => resolve(line));
+			rl.once("close", () => resolve(undefined));
+		});
+	} finally {
+		rl.close();
+	}
+}
+
 /** Runs an OS keychain tool: stdin written, 10 second limit, `undefined` when it cannot start. */
 export function runTool(
 	cmd: string,

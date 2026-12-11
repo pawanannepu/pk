@@ -225,7 +225,15 @@ pk checks for a new release once a day and tells you when one is out.
 | Install script | `pk update`       | `rm ~/.local/bin/pk` |
 | Homebrew       | `brew upgrade pk` | `brew uninstall pk`  |
 
-Before uninstalling, run `pk logout <provider>` for each provider to remove its key from your keychain. Settings and sessions live in `~/.pk` on macOS, and in `~/.config/pk`, `~/.local/state/pk` and `~/.cache/pk` on Linux.
+Uninstalling removes only the `pk` binary. Your saved API keys stay in your keychain, and your settings (including the model you picked), chats and caches stay in `~/.pk` on macOS, or in `~/.config/pk`, `~/.local/state/pk` and `~/.cache/pk` on Linux. A later install picks them up again.
+
+To remove all of that too, run the following command before you uninstall:
+
+```sh
+pk reset
+```
+
+`pk reset` lists what it removes and asks you to type `yes`. It removes every key and sign in pk saved in your keychain, pk's data folders, and the current project's `.pk/settings.local.json`. To skip the question, for example in a script, add `--yes`. Keys you set as environment variables, such as `OPENROUTER_API_KEY`, stay in your shell profile; `pk reset` names any that are still set.
 
 ## Building from source
 

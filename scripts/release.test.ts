@@ -134,6 +134,7 @@ describe("homebrewFormula", () => {
 		expect(rb).toContain('super + ["--connect-timeout", "10"]');
 		expect(rb).toContain("def caveats");
 		expect(rb).toContain("pk login");
+		expect(rb).toContain("run pk reset before uninstalling");
 	});
 
 	test("a missing binary throws instead of writing a broken formula", () => {
