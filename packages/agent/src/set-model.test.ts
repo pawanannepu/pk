@@ -43,6 +43,58 @@ describe("setModel (spec 0020)", () => {
 		expect(last?.role === "assistant" ? last.model : undefined).toEqual(second);
 	});
 
+	test("a stand in window is never announced as the model's", async () => {
+		const other = createFakeProvider({
+			script: { v: 1, steps: [] },
+			sleep: async () => {},
+		});
+		const h = startSession([], {
+			resolveModel: () => ({
+				provider: other,
+				info: {
+					contextWindow: 128_000,
+					maxOutput: 8_192,
+					tools: true,
+					images: false,
+					known: false,
+				},
+			}),
+		});
+		expect(h.session.setModel("main", second)).toBe(true);
+		const change = await h.until("model_change");
+		expect(change).not.toHaveProperty("contextWindow");
+		expect(h.session.contextReport()).not.toHaveProperty("contextWindow");
+	});
+
+	test("a real window that arrives after start is used and announced before the next call", async () => {
+		const unknown = {
+			contextWindow: 128_000,
+			maxOutput: 8_192,
+			tools: true,
+			images: false,
+			known: false,
+		};
+		let fresh = unknown;
+		const h = startSession([textStep("a"), textStep("b")], {
+			modelInfo: unknown,
+			priceInfo: () => fresh,
+		});
+		h.session.submit("one");
+		await h.turns(1);
+		expect(h.types()).not.toContain("model_change");
+		fresh = { ...unknown, contextWindow: 400_000, known: true };
+		h.session.submit("two");
+		await h.turns(1);
+		const change = h.events.find((e) => e.type === "model_change");
+		expect(change).toMatchObject({
+			role: "main",
+			model: { provider: "fake", model: "fake" },
+			contextWindow: 400_000,
+		});
+		expect(h.session.contextReport().contextWindow).toBe(400_000);
+		expect(h.events.filter((e) => e.type === "model_change").length).toBe(1);
+	});
+
 	test("a model without tool calling is sent no tools (AC-3)", async () => {
 		const other = createFakeProvider({
 			script: { v: 1, steps: [textStep("ok")] },

@@ -63,7 +63,10 @@ export interface ModelInfo {
 	readonly images: boolean;
 	/** US dollars per million tokens. Absent means the price is unknown. */
 	readonly prices?: ModelPrices;
-	/** Whether the facts came from the catalog or settings rather than defaults. */
+	/**
+	 * Whether `contextWindow` is the model's real window (from the catalog, settings or the provider's
+	 * model list) rather than the stand in default. Screens show the window only when this is true.
+	 */
 	readonly known: boolean;
 	/** The effort levels the model takes (spec 0045 AC-2). Absent means effort is not supported. */
 	readonly effort?: ModelEffort;
@@ -270,7 +273,7 @@ export function modelInfo(
 			: base.prices !== undefined
 				? { prices: base.prices }
 				: {}),
-		known: true,
+		known: override.contextWindow !== undefined || base.known,
 	});
 }
 

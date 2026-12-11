@@ -208,7 +208,7 @@ export interface PreparedSession {
 
 /**
  * The start notices about the main model (spec 0018 AC-7): a warning when it cannot call tools, and
- * an info notice when pk has no facts for it.
+ * an info notice when pk does not know its context window.
  */
 export function modelNotices(
 	ref: ModelRef,
@@ -231,7 +231,7 @@ export function modelNotices(
 					{
 						level: "info" as const,
 						code: "model.unknown",
-						text: `pk has no facts for ${name}; using defaults (${Math.round(info.contextWindow / 1000)}k context). Add them under models in your settings.`,
+						text: `pk does not know the context window of ${name}; it compacts as if it were ${Math.round(info.contextWindow / 1000)}k. Set contextWindow under models in your settings.`,
 					},
 				]),
 	];

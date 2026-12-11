@@ -452,7 +452,7 @@ export interface ContextReport {
 	readonly messageCount: number;
 	/** All rows' characters divided by 4, rounded up. */
 	readonly estimatedTokens: number;
-	/** The model's context window in tokens, when pk knows the model's facts or defaults. */
+	/** The model's real context window in tokens; absent when pk only has the stand in default. */
 	readonly contextWindow?: number;
 	/** Input tokens (cached included) the provider reported for the last call, when any. */
 	readonly lastInputTokens?: number;
@@ -668,6 +668,28 @@ export function createAgentSession(deps: AgentDeps): AgentSession {
 		readonly provider: Provider;
 		readonly info: ModelInfo | undefined;
 	} = { model: deps.model, provider: deps.provider, info: deps.modelInfo };
+	/** The main model's window as screens show it: only a real one, never the stand in default. */
+	const shownWindow = (info: ModelInfo | undefined): number | undefined =>
+		info?.known === true ? info.contextWindow : undefined;
+	/**
+	 * Facts that arrive after start (a provider's model list fetched behind the screen): the main
+	 * model takes them before its next call, and a changed window is announced with `model_change`.
+	 */
+	const refreshInfo = (): void => {
+		if (current.info === undefined) return;
+		const fresh = deps.priceInfo?.(current.model);
+		if (fresh === undefined) return;
+		const before = shownWindow(current.info);
+		current = { ...current, info: fresh };
+		const after = shownWindow(fresh);
+		if (after === before) return;
+		emit({
+			type: "model_change",
+			role: "main",
+			model: current.model,
+			...(after === undefined ? {} : { contextWindow: after }),
+		});
+	};
 	let roles: Omit<SessionModels, "main"> = deps.roles ?? {};
 	/** Effort picked in this run, by `"provider/model"` (spec 0045 AC-6). */
 	let effortPicks: ReadonlyMap<string, EffortChoice> = new Map();
@@ -1730,6 +1752,7 @@ export function createAgentSession(deps: AgentDeps): AgentSession {
 			let retriedAfterCompaction = false;
 			for (;;) {
 				if (signal.aborted) return { reason: "interrupted" };
+				refreshInfo();
 				if (nearlyFull()) await compactNow(signal, "auto");
 				if (signal.aborted) return { reason: "interrupted" };
 				modelCalls += 1;
@@ -2118,7 +2141,7 @@ export function createAgentSession(deps: AgentDeps): AgentSession {
 			} else {
 				roles = { ...roles, [role]: ref };
 			}
-			const window = role === "main" ? current.info?.contextWindow : undefined;
+			const window = role === "main" ? shownWindow(current.info) : undefined;
 			emit({
 				type: "model_change",
 				role,
@@ -2297,6 +2320,7 @@ export function createAgentSession(deps: AgentDeps): AgentSession {
 				{ label: "messages", chars: messagesChars - lastEdit.savedChars },
 			];
 			const total = rows.reduce((sum, row) => sum + row.chars, 0);
+			const window = shownWindow(current.info);
 			return {
 				model: current.model,
 				rows,
@@ -2316,9 +2340,7 @@ export function createAgentSession(deps: AgentDeps): AgentSession {
 						conversation[0] !== undefined && isSummary(conversation[0]),
 				},
 				...(lastInputTokens === undefined ? {} : { lastInputTokens }),
-				...(current.info === undefined
-					? {}
-					: { contextWindow: current.info.contextWindow }),
+				...(window === undefined ? {} : { contextWindow: window }),
 			};
 		},
 	};

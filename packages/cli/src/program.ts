@@ -806,9 +806,10 @@ export async function main(
 						projectRoot,
 						home,
 						model: prepared.model,
-						...(prepared.info === undefined
-							? {}
-							: { contextWindow: prepared.info.contextWindow }),
+						// Only a real window: the stand in default is never shown as the model's.
+						...(prepared.info?.known === true
+							? { contextWindow: prepared.info.contextWindow }
+							: {}),
 						mode: startMode.mode,
 						skipAllAvailable: startMode.skipAllAvailable,
 					},

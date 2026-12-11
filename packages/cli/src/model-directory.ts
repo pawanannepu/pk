@@ -19,7 +19,7 @@ export type { LiveModel } from "@pk/schema";
 
 /**
  * The live model directory: every model a provider's API lists for your key, with the context
- * window, tool support and real prices where the provider (or OpenRouter's public price list) gives
+ * window, tool support and real prices where the provider (or OpenRouter's public model list) gives
  * them. Nothing here is hard coded: the lists come from each provider's `/models` endpoint and are
  * cached on disk for `MODEL_CACHE_MS` so `/model` opens at once.
  */
@@ -44,6 +44,18 @@ const VENDOR_PREFIX: Readonly<Record<string, string>> = {
 };
 
 /**
+ * The vendors whose models OpenRouter serves from the vendor's own API, so its context length is
+ * the vendor's. DeepSeek is left out: OpenRouter serves it through other hosts with other windows.
+ */
+const WINDOW_VENDORS: ReadonlySet<string> = new Set([
+	"openai",
+	"anthropic",
+	"gemini",
+	"xai",
+	"mistral",
+]);
+
+/**
  * A model id reduced for matching across vendors: lowercase, a trailing date dropped, dots and
  * underscores as dashes, and `-latest` dropped. Pure.
  */
@@ -56,29 +68,45 @@ export function normalizeModelId(id: string): string {
 		.replace(/[._]/g, "-");
 }
 
-/** Prices by normalized `vendor/model` and by the bare model id when that is unique. */
+/**
+ * Prices by normalized `vendor/model` and by the bare model id when that is unique, plus context
+ * windows by normalized `vendor/model` only: a window is never guessed from another vendor's model.
+ */
 export interface PriceIndex {
 	readonly byVendor: ReadonlyMap<string, ModelPrices>;
 	readonly byModel: ReadonlyMap<string, ModelPrices>;
+	readonly windows: ReadonlyMap<string, number>;
 }
+
+/** An index with nothing in it, before the public list is read. */
+const EMPTY_INDEX: PriceIndex = {
+	byVendor: new Map(),
+	byModel: new Map(),
+	windows: new Map(),
+};
 
 /** Builds the price index from OpenRouter's public list. Pure. */
 export function priceIndex(models: readonly LiveModel[]): PriceIndex {
 	const byVendor = new Map<string, ModelPrices>();
 	const bare = new Map<string, ModelPrices | null>();
+	const windows = new Map<string, number>();
 	for (const m of models) {
-		if (m.prices === undefined) continue;
 		const slash = m.ref.model.indexOf("/");
 		if (slash < 0) continue;
 		const vendor = m.ref.model.slice(0, slash);
 		const model = normalizeModelId(m.ref.model.slice(slash + 1));
+		// A `:free` or `:extended` variant can have another window than the vendor's own model.
+		if (m.contextWindow !== undefined && !m.ref.model.includes(":")) {
+			windows.set(`${vendor}/${model}`, m.contextWindow);
+		}
+		if (m.prices === undefined) continue;
 		byVendor.set(`${vendor}/${model}`, m.prices);
 		// A bare id two vendors share is ambiguous: it matches neither.
 		bare.set(model, bare.has(model) ? null : m.prices);
 	}
 	const byModel = new Map<string, ModelPrices>();
 	for (const [k, v] of bare) if (v !== null) byModel.set(k, v);
-	return { byVendor, byModel };
+	return { byVendor, byModel, windows };
 }
 
 /** The public price for a ref, when OpenRouter lists the same model. Pure. */
@@ -102,16 +130,31 @@ export function publicPrice(
 	return index.byModel.get(bare);
 }
 
-/** A live model as a settings style override, for `modelInfo`. Pure. */
+/**
+ * The context window the public list gives for a model of a vendor in `WINDOW_VENDORS` (OpenAI and
+ * xAI, whose own `/models` lists leave it out), or `undefined`. Pure.
+ */
+export function publicWindow(
+	ref: ModelRef,
+	index: PriceIndex,
+): number | undefined {
+	const vendor = VENDOR_PREFIX[ref.provider];
+	if (vendor === undefined || !WINDOW_VENDORS.has(ref.provider)) {
+		return undefined;
+	}
+	return index.windows.get(`${vendor}/${normalizeModelId(ref.model)}`);
+}
+
+/** A live model as a settings style override, for `modelInfo`; `window` fills a missing window. Pure. */
 export function overrideOf(
 	model: LiveModel,
 	prices: ModelPrices | undefined,
+	window?: number,
 ): ModelOverride {
 	const price = model.prices ?? prices;
+	const contextWindow = model.contextWindow ?? window;
 	return {
-		...(model.contextWindow === undefined
-			? {}
-			: { contextWindow: model.contextWindow }),
+		...(contextWindow === undefined ? {} : { contextWindow }),
 		...(model.maxOutput === undefined ? {} : { maxOutput: model.maxOutput }),
 		...(model.tools === undefined ? {} : { tools: model.tools }),
 		...(model.images === undefined ? {} : { images: model.images }),
@@ -225,7 +268,7 @@ export function createModelDirectory(deps: ModelDirectoryDeps): ModelDirectory {
 		ProviderId,
 		{ at: number; models: readonly LiveModel[] }
 	>();
-	let prices: PriceIndex = { byVendor: new Map(), byModel: new Map() };
+	let prices: PriceIndex = EMPTY_INDEX;
 	let overrides = new Map<string, ModelOverride>();
 	const inflight = new Map<ProviderId, Promise<ProviderModels>>();
 
@@ -235,7 +278,11 @@ export function createModelDirectory(deps: ModelDirectoryDeps): ModelDirectory {
 			for (const m of models) {
 				next.set(
 					`${m.ref.provider}/${m.ref.model}`,
-					overrideOf(m, publicPrice(m.ref, prices)),
+					overrideOf(
+						m,
+						publicPrice(m.ref, prices),
+						publicWindow(m.ref, prices),
+					),
 				);
 			}
 		}
@@ -386,14 +433,24 @@ export function createModelDirectory(deps: ModelDirectoryDeps): ModelDirectory {
 		infoFor(ref) {
 			// The built in catalog (with cache prices) wins; then live facts; settings win over both.
 			const live = overrides.get(`${ref.provider}/${ref.model}`);
-			const fromIndex =
+			const indexPrice =
 				live === undefined ? publicPrice(ref, prices) : undefined;
+			const indexWindow =
+				live === undefined ? publicWindow(ref, prices) : undefined;
+			const fromIndex: ModelOverride | undefined =
+				indexPrice === undefined && indexWindow === undefined
+					? undefined
+					: {
+							...(indexPrice === undefined ? {} : { prices: indexPrice }),
+							...(indexWindow === undefined
+								? {}
+								: { contextWindow: indexWindow }),
+						};
 			const settingsOverrides = deps.settings.models ?? {};
 			if (catalogEntry(ref) !== undefined) {
 				return modelInfo(ref, settingsOverrides);
 			}
-			const liveOverride: ModelOverride | undefined =
-				live ?? (fromIndex === undefined ? undefined : { prices: fromIndex });
+			const liveOverride: ModelOverride | undefined = live ?? fromIndex;
 			const key = `${ref.provider}/${ref.model}`;
 			const setting = settingsOverrides[key];
 			if (liveOverride === undefined) return modelInfo(ref, settingsOverrides);

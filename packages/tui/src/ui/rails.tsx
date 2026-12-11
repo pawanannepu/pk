@@ -267,7 +267,7 @@ function TokensPanel() {
 				<Row>
 					<Sparkline values={usage().recentOutput.slice(-SPARK_BARS)} />
 					<Words tone="text">{` ${formatTokens(usage().totalTokens)}`}</Words>
-					<Words tone="textDim">{` ${g.info} ${usage().calls} calls`}</Words>
+					<Words tone="textDim">{` ${g.info} ${usage().calls} call${usage().calls === 1 ? "" : "s"}`}</Words>
 				</Row>
 			</Show>
 		</RailPanel>

@@ -72,7 +72,7 @@ describe("model pick list (AC-5)", () => {
 			(ref) => modelInfo(ref),
 		);
 		expect(none.map((o) => o.label)).toEqual(["openai/x"]);
-		expect(none[0]?.detail).toBe("128k · price unknown");
+		expect(none[0]?.detail).toBe("context unknown · price unknown");
 	});
 
 	test("the detail marks models without tools", () => {
@@ -81,7 +81,7 @@ describe("model pick list (AC-5)", () => {
 				...modelInfo({ provider: "x", model: "y" }),
 				tools: false,
 			}),
-		).toBe("128k · price unknown · no tools");
+		).toBe("context unknown · price unknown · no tools");
 	});
 });
 

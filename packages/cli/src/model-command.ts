@@ -47,10 +47,11 @@ export function parseModelArgs(args: string): ModelArgs {
 const perMillion = (usd: number): string =>
 	`$${usd < 1 ? usd.toFixed(2) : String(usd)}`;
 
-/** The pick list detail: context window and prices per million, or `price unknown`. Pure. */
+/** The pick list detail: context window and prices per million, each or `unknown`. Pure. */
 export function modelDetail(info: ModelInfo): string {
-	const context =
-		info.contextWindow >= 1_000_000
+	const context = !info.known
+		? "context unknown"
+		: info.contextWindow >= 1_000_000
 			? `${Math.round(info.contextWindow / 100_000) / 10}M`
 			: `${Math.round(info.contextWindow / 1000)}k`;
 	const prices =

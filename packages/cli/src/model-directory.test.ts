@@ -8,6 +8,7 @@ import {
 	OPENROUTER_MODELS_URL,
 	priceIndex,
 	publicPrice,
+	publicWindow,
 } from "./model-directory.ts";
 
 const OPENROUTER_BODY = {
@@ -119,6 +120,40 @@ describe("model ids and prices", () => {
 		).toBeUndefined();
 	});
 
+	test("the public list gives a vendor model's real window, never another vendor's", async () => {
+		const { parseOpenRouterModels } = await import("@pk/provider-openai");
+		const index = priceIndex(
+			parseOpenRouterModels(
+				{
+					data: [
+						...OPENROUTER_BODY.data,
+						{ id: "openai/gpt-5.1:extended", context_length: 2_000_000 },
+						{ id: "x-ai/grok-9", context_length: 256_000 },
+						{ id: "deepseek/deepseek-chat", context_length: 163_840 },
+					],
+				},
+				"openrouter",
+			),
+		);
+		expect(
+			publicWindow({ provider: "openai", model: "gpt-5.1-2025-11-13" }, index),
+		).toBe(400_000);
+		expect(publicWindow({ provider: "xai", model: "grok-9" }, index)).toBe(
+			256_000,
+		);
+		// DeepSeek on OpenRouter runs on other hosts: its window there is not DeepSeek's.
+		expect(
+			publicWindow({ provider: "deepseek", model: "deepseek-chat" }, index),
+		).toBeUndefined();
+		// Same bare id under a vendor pk cannot match: no window is guessed.
+		expect(
+			publicWindow({ provider: "groq", model: "gpt-5.1" }, index),
+		).toBeUndefined();
+		expect(
+			publicWindow({ provider: "openai", model: "nope" }, index),
+		).toBeUndefined();
+	});
+
 	test("list requests carry each vendor's auth header", () => {
 		expect(
 			listRequest("anthropic", PROVIDERS.anthropic as ProviderSettings, "k")
@@ -186,9 +221,15 @@ describe("the live directory", () => {
 		await t.dir.warm([]);
 		const list = await t.dir.list("openai");
 		expect(list.models.map((m) => m.ref.model)).toEqual(["gpt-5.1"]);
+		const info = t.dir.infoFor({ provider: "openai", model: "gpt-5.1" });
+		expect(info.prices?.output).toBe(10);
+		// OpenAI's own list has no window: the public list's real one is used and counts as known.
+		expect(info.contextWindow).toBe(400_000);
+		expect(info.known).toBe(true);
+		// A model neither list knows keeps the stand in window, marked unknown.
 		expect(
-			t.dir.infoFor({ provider: "openai", model: "gpt-5.1" }).prices?.output,
-		).toBe(10);
+			t.dir.infoFor({ provider: "openai", model: "o-unlisted" }).known,
+		).toBe(false);
 	});
 
 	test("a refused key reports why and keeps the cached list", async () => {
