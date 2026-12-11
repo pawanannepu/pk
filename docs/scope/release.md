@@ -7,12 +7,13 @@ Getting pk into other developers' hands and keeping it current. Part of the [pk 
 ### 29. Release & distribution · in-progress
 Package and publish the MVP as open source: license, README with install and provider setup, release builds for macOS and Linux, versioning, and a release pipeline.
 **Done when:** a new user installs pk with one command, logs in, and completes a first task by following the README; releases are built and published by CI from a tag; the license and a clean room statement are in the repo.
-spec [/Use](../specs//Users/pk-pawan/Documents/programming-projects/pk/docs/specs/0028-release-distribution.md)
+spec [0028](../specs/0028-release-distribution.md)
 - [x] Design it (spec): `/architect release & distribution`
 - [x] Build it: `/develop release & distribution`
   - [x] License, clean room statement, README
   - [x] Install script, release helpers and constant
   - [x] Release workflow
+  - [x] Shipped: v1.0.0 (2026-12-09), v1.0.1 (2026-12-10) and v1.0.2 (2026-12-11), each published by the `release` workflow from its tag
 - [ ] Verify it: `/check verify release & distribution`
 - [ ] Test it: `/test release & distribution`
 - [ ] Review it (fresh model): `/check review release & distribution`
@@ -23,7 +24,7 @@ spec [/Use](../specs//Users/pk-pawan/Documents/programming-projects/pk/docs/spec
 ### 40. Self update · in-progress
 pk checks for new releases and can install them itself.
 **Done when:** pk tells the user when a new version exists without slowing startup; updating verifies the download before replacing anything; it can be turned off and never runs during headless mode.
-spec [/Use](../specs//Users/pk-pawan/Documents/programming-projects/pk/docs/specs/0039-self-update.md)
+spec [0039](../specs/0039-self-update.md)
 - [x] Design it (spec): `/architect self update`
 - [x] Build it: `/develop self update`
   - [x] Pure helpers and runUpdate

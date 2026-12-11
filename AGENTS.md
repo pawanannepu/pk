@@ -8,6 +8,7 @@ An open source terminal AI coding agent for macOS and Linux, shipped as one stan
 - **Framework**: one process modular monolith. Core packages emit one typed `AgentEvent` stream that `tui`, `headless` and tests read. UI is OpenTUI 0.9.7 with Solid 1.9 (exact pins, pre 1.0)
 - **Key dependencies**: Zod 4 (schemas), commander (CLI), official provider SDKs inside adapters only, Biome 2.6 (lint and format)
 - **Package manager**: Bun workspaces (`packages/*`, hoisted linker, committed `bun.lock`); `bun build --compile` makes `dist/pk-<os>-<arch>` for darwin arm64/x64 and linux x64/arm64 (glibc)
+- **Site**: `site/` is the static project page (`index.html`, `favicon.svg`, `fonts/`), with no build step
 - Source of truth: [spec 0001](docs/specs/0001-stack-architecture/index.md)
 
 ## Build approach
@@ -25,11 +26,28 @@ bun run schemas [--check]                    # regenerate (or check) schemas/set
 bun test [packages/<name>]                   # tests only
 bun run test:e2e --binary dist/pk-darwin-arm64    # drive the compiled binary in a PTY
 bun run format                               # Biome auto fix and format
+bun run bench                                # pk-bench task harness (specs 0026, 0027)
 ```
+
+## Release
+
+A release is a tag `vX.Y.Z` that matches the root `package.json` version ([spec 0028](docs/specs/0028-release-distribution.md)). To cut one:
+
+1. Set `version` in the root `package.json`.
+2. Move the `## [Unreleased]` notes in `CHANGELOG.md` under `## [X.Y.Z] - YYYY-MM-DD` (Keep a Changelog: Added, Changed, Fixed and so on).
+3. Check both: `bun run scripts/release.ts verify-tag vX.Y.Z` and `bun run scripts/release.ts notes vX.Y.Z`.
+4. Commit as `release: vX.Y.Z`, tag the commit `vX.Y.Z` (a plain tag), and push the commit, then the tag.
+
+The `release` workflow then runs `check`, builds and end to end tests every target on its own runner, publishes the GitHub release with `SHA256SUMS`, and updates the Homebrew tap when `HOMEBREW_TAP_TOKEN` is set. If one target fails on a timing test while `ci` and `build` passed for the same commit, rerun the failed jobs (`gh run rerun RUN_ID --failed`) rather than moving the tag.
 
 ## Specs
 
-Stored in `docs/specs/NNNN-title/` (`index.md`, `rationale.md`, `verify.md`). Scope lives in `docs/scope/`.
+Stored in `docs/specs/`: a folder `NNNN-title/` (`index.md`, `rationale.md`, `verify.md`) for the larger features, or one file `NNNN-title.md`. When later work changes a shipped criterion, add an `_Amended …_` line under it rather than rewriting it. The rest of `docs/`:
+
+- `docs/scope/`: the product scope and each feature's progress
+- `docs/design.md`: the living terminal UI design (layout, rails, hero, palette); `design-doc.test.ts` fails when its palette drifts from `packages/tui/src/theme.ts`
+- `docs/manual-testing/CHECKLIST.md`: the hands-on checks before a release
+- `docs/reviews/`: dated code reviews
 
 ## Rules
 
@@ -44,7 +62,7 @@ Stored in `docs/specs/NNNN-title/` (`index.md`, `rationale.md`, `verify.md`). Sc
 
 ## Tooling
 
-Configured in `biome.json` and `lefthook.yml`. Biome raises to error: `noExplicitAny`, `noNonNullAssertion`, `noDefaultExport`, `useImportType`, `noConsole` (except `packages/cli` and `scripts/`), plus the nursery rules `noFloatingPromises`, `noMisusedPromises` and `useExhaustiveSwitchCases` (nursery rules can change between Biome versions). Pre commit hook (lefthook, installed by the `prepare` script on `bun install`): Biome check with write on staged files (fixes are staged), then typecheck and the boundary check; skip once with `git commit --no-verify`. CI stays as is (`ci.yml`, `build.yml`).
+Configured in `biome.json` and `lefthook.yml`. Biome raises to error: `noExplicitAny`, `noNonNullAssertion`, `noDefaultExport`, `useImportType`, `noConsole` (except `packages/cli` and `scripts/`), plus the nursery rules `noFloatingPromises`, `noMisusedPromises` and `useExhaustiveSwitchCases` (nursery rules can change between Biome versions). Pre commit hook (lefthook, installed by the `prepare` script on `bun install`): Biome check with write on staged files (fixes are staged), then typecheck and the boundary check; skip once with `git commit --no-verify`. Workflows in `.github/workflows/`: `ci.yml` runs `check` on Ubuntu and macOS; `build.yml` builds and end to end tests every target on pushes to `main`; `release.yml` runs on `v*` tags (see Release); `pages.yml` publishes `site/` (with `install.sh`) when either changes. `ci` and `build` skip pushes that change only docs or the site (their `paths-ignore` lists).
 
 ## Git
 
@@ -64,6 +82,7 @@ Declined: github-actions (`callstackincubator/agent-skills`, React Native CI onl
 - [packages/env/AGENTS.md](packages/env/AGENTS.md) (paths, safe writes, logger, redact, PkError)
 - [packages/provider/AGENTS.md](packages/provider/AGENTS.md) (provider interface, retry policy, fake provider)
 - [packages/provider-openai/AGENTS.md](packages/provider-openai/AGENTS.md) (OpenAI compatible adapter)
+- [packages/provider-anthropic/AGENTS.md](packages/provider-anthropic/AGENTS.md) (native Anthropic Messages adapter)
 - [packages/permissions/AGENTS.md](packages/permissions/AGENTS.md) (modes, rules, pure decision function)
 - [packages/tools/AGENTS.md](packages/tools/AGENTS.md) (Tool interface and built in tools)
 - [packages/agent/AGENTS.md](packages/agent/AGENTS.md) (the loop, sessions, event stream)

@@ -40,7 +40,7 @@ spec [0009](../specs/0009-permission-rules-always-ask.md) · code in `packages/p
 ### 32. Command sandbox · in-progress
 Run shell commands inside an OS level sandbox on macOS and Linux, with limited file and network access.
 **Done when:** a sandboxed command cannot write outside the project or reach the network unless allowed; a blocked action reports why; the sandbox can be turned off per command with permission.
-spec [/Use](../specs//Users/pk-pawan/Documents/programming-projects/pk/docs/specs/0031-command-sandbox.md)
+spec [0031](../specs/0031-command-sandbox.md)
 - [x] Design it (spec): `/architect command sandbox`
 - [x] Build it: `/develop command sandbox`
   - [x] Policy, profile, argv, runner prefix
@@ -53,7 +53,7 @@ spec [/Use](../specs//Users/pk-pawan/Documents/programming-projects/pk/docs/spec
 ### 33. Undo & checkpoints · in-progress
 Rewind the files pk changed to an earlier point in the conversation.
 **Done when:** a user can pick an earlier message and restore the files pk wrote or edited since then; changes made outside pk are detected and never silently overwritten.
-spec [/Use](../specs//Users/pk-pawan/Documents/programming-projects/pk/docs/specs/0032-undo-checkpoints.md)
+spec [0032](../specs/0032-undo-checkpoints.md)
 - [x] Design it (spec): `/architect undo & checkpoints`
 - [x] Build it: `/develop undo & checkpoints`
   - [x] Journal and rewind plan

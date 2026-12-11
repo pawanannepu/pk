@@ -66,7 +66,7 @@ spec [0011](../specs/0011-todo-list-tool.md) · code in `packages/tools/src/todo
 ### 36. MCP server support · in-progress
 Connect external tool servers over the Model Context Protocol so the model can call their tools, under the same permission rules.
 **Done when:** a configured MCP server's tools appear to the model, every call goes through permissions, a crashing server never crashes pk, and `/mcp` shows server status. (basis: Model Context Protocol specification)
-spec [/Use](../specs//Users/pk-pawan/Documents/programming-projects/pk/docs/specs/0035-mcp-servers.md)
+spec [0035](../specs/0035-mcp-servers.md)
 - [x] Design it (spec): `/architect MCP server support`
 - [x] Build it: `/develop mCP server support`
   - [x] Schema, protocol, client, transports, tool mapping
@@ -79,7 +79,7 @@ spec [/Use](../specs//Users/pk-pawan/Documents/programming-projects/pk/docs/spec
 ### 37. Web fetch & search tools · in-progress
 Tools to read a URL and search the web, for docs lookup while coding.
 **Done when:** fetched pages come back as readable text with a size cap; fetched content is treated as data, never as instructions; both tools respect permission rules and work without any one vendor's search service being required.
-spec [/Use](../specs//Users/pk-pawan/Documents/programming-projects/pk/docs/specs/0036-web-fetch-search.md)
+spec [0036](../specs/0036-web-fetch-search.md)
 - [x] Design it (spec): `/architect web fetch & search tools`
 - [x] Build it: `/develop web fetch & search tools`
   - [x] Converter, fetch tool, permissions target

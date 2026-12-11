@@ -101,18 +101,18 @@ The cost figure shows the `rule` glyph in place of a dollar amount before any ca
 
 ```
 ┌ header: wordmark · subtitle        project · branch        lamps ┐   1 row + 1 tick rule
-│ LEFT RAIL (24) │        CENTER: transcript or hero        │ RIGHT RAIL (24) │
-│ SESSION        │                                          │ ACTIVITY        │
-│ CONTEXT        │                                          │                 │
-│ PLAN           │                                          │ TOKENS          │
-│ FILES          │ ┌─ input (1 to 8 rows) or PERMISSION ─┐  │ COST            │
-└ footer: ■ mode  ■ model  ■ tokens  ■ cost                           hints ┘   1 row
+│ LEFT RAIL (30) │        CENTER: transcript or hero        │ RIGHT RAIL (30) │
+│ CONTEXT        │                                          │ CHATS           │
+│                │                                          │                 │
+│ FILES          │                                          │ TOKENS          │
+│                │ ┌─ input (1 to 8 rows) or PERMISSION ─┐  │ COST            │
+└ footer: ■ mode  ■ model  ■ ctx  ■ tokens  ■ cost                    hints ┘   1 row
 ```
 
 | Width | Rails | Center width |
 |---|---|---|
-| 140 or more | left and right, 24 each, with one gap column between each rail and the center | width minus 50 (90 or more) |
-| 100 to 139 | right only, 24, with one gap column | width minus 25 (75 or more) |
+| 140 or more | left and right, 30 each, with one gap column between each rail and the center | width minus 62 (78 or more) |
+| 100 to 139 | right only, 30, with one gap column; Ctrl+E shows FILES in its place | width minus 31 (69 or more) |
 | 60 to 99 | none | full width |
 | under 60, or under 16 rows | a `too_small` notice drawn over the mounted screen | unchanged underneath |
 
@@ -155,29 +155,28 @@ When the width is short, the middle shortens first (ellipsis in the middle), the
 A legend strip of `■` markers and values on the left, hints on the right in `textDim`:
 
 ```
- ■ normal   ■ openai/gpt-5   ■ 12.4k tok   ■ $0.04 +1 unpriced     shift+tab mode · ctrl+b/f2 rails · ctrl+c quit
+ ■ normal   ■ openai/gpt-5   ■ ctx 31%   ■ 12.4k tok   ■ $0.04 +1 unpriced     shift+tab mode · ctrl+b/f2 rails · ctrl+c quit
 ```
 
-- The mode marker is `bracket` for `normal` and `plan`, amber for `accept_edits`, red for `skip_all`. It starts from the start mode and follows each `mode_change`, as does the SESSION rail's mode row (spec 0006).
+- The mode marker is `bracket` for `normal` and `plan`, amber for `accept_edits`, red for `skip_all`. It starts from the start mode and follows each `mode_change` (spec 0006).
+- `ctx n%` is the last call's input tokens over the model's context window, amber from 80% ([spec 0022](specs/0022-status-line.md)). It shows only after the first call, and only when pk knows the model's real window: from the built in catalog, your settings, or the provider's model list (see CONTEXT in [Rails](#rails)).
 - Tokens are the session total (input, cache read, cache write and output). Cost uses 2 decimals from $0.01, else 4. A call with no price shows as `+n unpriced`, never as $0; before any call is priced the figure is the `rule` glyph (`─ +2 unpriced`).
 - Hints show only keys that work today. Later features add theirs through `TuiOptions.hints`. While a turn runs the footer adds `turn running`, and after a copy it shows `copy sent (N chars)` for 2 seconds.
 - Hints drop from the left when space is short. The values never do.
 
 ## Rails
 
-Each rail is 24 columns: a `vrule` plus 23 for panels, which leaves 21 columns of content inside a panel's 1 column margins. Extra rows go to ACTIVITY on the right, and stay empty at the bottom on the left.
+Each rail is 30 columns: a `vrule` plus 29 for panels, which leaves 27 columns of content inside a panel's 1 column margins (room for file names and chat titles). The left rail holds CONTEXT above FILES; the right rail holds CHATS above TOKENS and COST.
 
 | Rail | Panel | Content rows | Shows | Empty state |
 |---|---|---|---|---|
-| left | SESSION | 3 | model (end truncated), mode, folder name | never empty |
-| left | CONTEXT | 2 | a 10 cell gauge then the percent; then tokens (`48.2k tok`). Amber from 80% | `no calls yet`. Without a known context window, row 1 is `window unknown` with no gauge |
-| left | PLAN | up to 8 | in list order: `◆` done (dim), spinner amber in progress, `◇` pending; then `+n more` | `no plan yet` |
-| left | FILES | up to 8 | newest touch last: path (middle truncated), then `+a -r` in green and red, or `r` for read only; `+n more` at the top | `no files yet` |
-| right | ACTIVITY | the rest | newest first: status glyph, name, short target, one call per row | `idle` |
-| right | TOKENS | 1 | a 14 cell sparkline of the last 14 calls' output tokens, then the last value | `no calls yet` |
-| right | COST | 2 | session total and unpriced count; then `last turn $0.0012` | `no calls yet` |
+| left | CONTEXT | up to 10 | a gauge then the percent, amber from 80%; then tokens used of the window (`48.2k of 200.0k tokens`); one bar each for `system`, `tools`, `memory` and `chat`; then the memory tiers: `short` (turns kept, and `n cleared` in amber once old tool output is cleared), `long` (saved notes) and `summary` (`none yet`, `resumed` or `nx compacted`) | before the first call the tokens are an estimate, marked `~`. When pk doesn't know the model's real context window, the gauge stays at 0% and the row reads `of ? tokens`, never a made-up window |
+| left | FILES | the rest | the project's file tree, titled with the folder name; `^e` focuses it | `no folder`, `reading…` or `empty folder` |
+| right | CHATS | the rest | this project's saved chats, the current one marked with a green lamp; `^s` focuses it | `no saved chats yet` |
+| right | TOKENS | 3 | input and output totals; cache read and write; a sparkline of recent calls' output tokens, the session total and the call count (`1 call`, `2 calls`) | `no calls yet` |
+| right | COST | 3 | the session's priced total; then `last turn $0.0012`, or `n unpriced calls` in amber; then the model's price per million (`$2.00 in · $10.0 out /M`) | `no calls yet`, `price unknown`, `model price unknown` |
 
-When a rail is too short, whole panels drop from the bottom up (FILES, then PLAN on the left; COST, then TOKENS on the right). A panel is drawn only if its title row and at least one content row fit. Rails fill only from the event stream, through the pure `reduceHud` reducer.
+When the left rail is short, CONTEXT gives up rows first (it needs at least 4 rows of room), and FILES always keeps one. When the right rail can't fit TOKENS and COST under at least 3 rows of CHATS, they drop and CHATS fills the rail. Rails fill only from the event stream and the session's context report, through the pure `reduceHud` reducer.
 
 ## Hero
 

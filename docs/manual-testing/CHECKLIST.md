@@ -33,10 +33,10 @@ Go through this list top to bottom, like a new user would. Tick each box when th
 
 ## 3. The start screen and layout
 
-- [x] The start screen shows the animated black hole picture.
-- [ ] Under the black hole is the new blue `pk` logo, and the top left of the header says `pk` (no `◢◣` arrow).
-- [x] The picture stops moving after about a minute, and goes away once you send your first message.
-- [ ] In a small window (less than about 48 columns or 25 rows), you see only the `pk` logo and the tips, no black hole.
+- [ ] The start screen shows pk's icon (a small red terminal with a `>` prompt and a blinking `_` cursor), the round `pk` badge under it, and three tips. The top left of the header says `pk`.
+- [ ] In macOS Terminal the icon is twice as big and solid, with no stripes or gaps between its rows.
+- [ ] The icon goes away once you send your first message.
+- [ ] In a small window (less than 48 columns, or 17 rows; 25 in macOS Terminal), you see only the `pk` badge and the tips.
 - [x] The header and footer show useful info and the footer lists the keys that work.
 - [x] Ctrl+B (or F2) hides and shows the side panels.
 - [x] Ctrl+E moves focus to the file list; Ctrl+S moves focus to the saved chats list.
@@ -192,6 +192,8 @@ Go through this list top to bottom, like a new user would. Tick each box when th
 - [ ] Each provider works: Anthropic, OpenAI, Gemini, OpenRouter, Groq, xAI, Mistral, DeepSeek, Together.
 - [ ] Local models (Ollama, LM Studio) work without a key and cost shows as $0.
 - [ ] An unknown model name still works with normal defaults.
+- [ ] The CONTEXT panel shows the selected model's real context window (for example `of 1.0M tokens` for a 1M Claude model, `of 400.0k tokens` for `openai/gpt-5.1`), and it changes when you switch models with `/model`.
+- [ ] For a model whose context window pk can't learn (for example a local Ollama model), CONTEXT reads `of ? tokens`, the status line shows no `ctx %`, and `/model` says `context unknown`. After you set `contextWindow` for it under `models` in your settings, the real numbers show.
 - [ ] Rate limits and network problems show a clear message and pk retries, instead of crashing.
 
 ## 19. Subscription sign in (only where allowed)

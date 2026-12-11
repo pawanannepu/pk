@@ -14,7 +14,7 @@ The footer already shows the permission mode, the model, session tokens and sess
 - As a pk user, I want the line to stay readable in a narrow window.
 
 **Acceptance criteria**:
-- **AC-1**: `statusValues(input, width)` in `tui/src/status.ts` is pure. Its input holds the mode, the model, total tokens, the cost text, the last context tokens and the context window. Its full form, in order, is `mode`, `provider/model`, `ctx <n>%` (only when the window is known and a call has been made), `<tokens> tok` and the cost.
+- **AC-1**: `statusValues(input, width)` in `tui/src/status.ts` is pure. Its input holds the mode, the model, total tokens, the cost text, the last context tokens and the context window. Its full form, in order, is `mode`, `provider/model`, `ctx <n>%` (only when the window is known and a call has been made; since v1.0.2 "known" means the model's real window, never the 128,000 stand in, see [spec 0018](0018-model-catalog-presets.md) AC-3), `<tokens> tok` and the cost.
 - **AC-2**: When the values do not fit `width` (each value takes its width plus 5 cells, plus 1), the layout steps through these forms until they fit, and keeps the first that does: (1) drop the tokens; (2) the model without its provider; (3) drop the context; (4) the model cut to 16 cells with `…` (or `...` in ASCII); (5) mode and cost only; (6) the mode only. Hints drop before any value does, as today.
 - **AC-3**: The context value has the warning tone at 80% (`CONTEXT_WARN_RATIO`) or more, matching the rail gauge.
 - **AC-4**: Every shown value goes through `redact()` and `sanitizeForScreen`. A provider or model name never shows a secret, even one set by mistake in settings.

@@ -48,7 +48,7 @@ spec [0014](../specs/0014-input-history-interrupt.md) · code in packages/tui/sr
 ### 23. Status line · in-progress
 A status line showing provider, model, permission mode, context usage and session cost.
 **Done when:** the line updates live, stays readable in narrow windows, and never shows a secret.
-spec [/Use](../specs//Users/pk-pawan/Documents/programming-projects/pk/docs/specs/0022-status-line.md)
+spec [0022](../specs/0022-status-line.md)
 - [x] Design it (spec): `/architect status line`
 - [x] Build it: `/develop status line`
   - [x] Status layout with context usage and drop order
@@ -63,7 +63,7 @@ spec [/Use](../specs//Users/pk-pawan/Documents/programming-projects/pk/docs/spec
 ### 34. Custom slash commands · in-progress
 Users save reusable prompts as files (user and project level) and run them as `/name`, with arguments.
 **Done when:** a prompt file in the right folder becomes a command listed in `/help`; arguments are filled in; a custom command never overrides a built in one silently.
-spec [/Use](../specs//Users/pk-pawan/Documents/programming-projects/pk/docs/specs/0033-custom-slash-commands.md)
+spec [0033](../specs/0033-custom-slash-commands.md)
 - [x] Design it (spec): `/architect custom slash commands`
 - [x] Build it: `/develop custom slash commands`
   - [x] Parsing and filling
@@ -76,7 +76,7 @@ spec [/Use](../specs//Users/pk-pawan/Documents/programming-projects/pk/docs/spec
 ### 39. Image input · in-progress
 Paste or attach screenshots for models that accept images.
 **Done when:** an image attaches to the next message for models that support images; models that don't are flagged before sending; image cost is tracked.
-spec [/Use](../specs//Users/pk-pawan/Documents/programming-projects/pk/docs/specs/0038-image-input.md)
+spec [0038](../specs/0038-image-input.md)
 - [x] Design it (spec): `/architect image input`
 - [x] Build it: `/develop image input`
   - [x] Helpers and session API

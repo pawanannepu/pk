@@ -53,7 +53,7 @@ spec [0016](../specs/0016-system-prompt.md) · code in packages/agent/src/system
 ### 24. Session save, continue & resume · in-progress
 Every session is saved locally as it goes. `pk --continue` picks up the last one; `/resume` and `pk --resume` pick from a list.
 **Done when:** a session interrupted or closed can be continued with full history, todos and model choice; the resume list shows when, where and what each session was; saved sessions contain no secrets.
-spec [/Use](../specs//Users/pk-pawan/Documents/programming-projects/pk/docs/specs/0023-session-save-resume.md)
+spec [0023](../specs/0023-session-save-resume.md)
 - [x] Design it (spec): `/architect session save, continue & resume`
 - [x] Build it: `/develop session save, continue & resume`
   - [x] Agent recording tap and restore
@@ -67,7 +67,7 @@ spec [/Use](../specs//Users/pk-pawan/Documents/programming-projects/pk/docs/spec
 ### 25. Context compaction · in-progress
 When the context window fills, summarize older parts of the conversation (using the summarizing model role) so long sessions keep working. `/compact` does it on demand; `/context` shows usage.
 **Done when:** a session that passes the model's context limit keeps going without losing the current task, open todos or files being edited; `/compact` accepts an optional focus note; `/context` shows what fills the window.
-spec [/Use](../specs//Users/pk-pawan/Documents/programming-projects/pk/docs/specs/0024-context-compaction.md)
+spec [0024](../specs/0024-context-compaction.md)
 - [x] Design it (spec): `/architect context compaction`
 - [x] Build it: `/develop context compaction`
   - [x] Compaction event, plan and session compact
@@ -83,7 +83,7 @@ spec [/Use](../specs//Users/pk-pawan/Documents/programming-projects/pk/docs/spec
 ### 35. Hooks · in-progress
 User scripts that run before or after tool calls and at session events, for custom checks, formatting or blocking.
 **Done when:** a hook can block a tool call with a reason the model sees; hooks run with timeouts and their failures never crash the session; hooks are configured at user or project level and project hooks need explicit trust.
-spec [/Use](../specs//Users/pk-pawan/Documents/programming-projects/pk/docs/specs/0034-hooks.md)
+spec [0034](../specs/0034-hooks.md)
 - [x] Design it (spec): `/architect hooks`
 - [x] Build it: `/develop hooks`
   - [x] Schema, loader split, pure helpers
@@ -96,7 +96,7 @@ spec [/Use](../specs//Users/pk-pawan/Documents/programming-projects/pk/docs/spec
 ### 38. Subagents · in-progress
 The agent hands a focused task (such as a wide code search) to a child agent with its own context and model role, and gets back a summary.
 **Done when:** a subagent runs with its own context and permissions no wider than its parent's, its cost counts toward the session, it can be interrupted with the parent, and only its summary enters the main context.
-spec [/Use](../specs//Users/pk-pawan/Documents/programming-projects/pk/docs/specs/0037-subagents.md)
+spec [0037](../specs/0037-subagents.md)
 - [x] Design it (spec): `/architect subagents`
 - [x] Build it: `/develop subagents`
   - [x] subagent.ts and session wiring

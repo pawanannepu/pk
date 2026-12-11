@@ -64,7 +64,7 @@ spec [0019](../specs/0019-anthropic-adapter.md) · code in docs/specs/0019-anthr
 ### 21. Model switching & model roles · in-progress
 `/model` switches provider and model at any time; roles map different models to different jobs (main conversation, context summarizing, later subagents).
 **Done when:** switching mid conversation keeps the history; a cheaper model can be set for summarizing; choosing a model without tool calling warns before it is used as the main model; choices persist per user and project.
-spec [/Use](../specs//Users/pk-pawan/Documents/programming-projects/pk/docs/specs/0020-model-switching-roles.md)
+spec [0020](../specs/0020-model-switching-roles.md)
 - [x] Design it (spec): `/architect model switching & model roles`
 - [x] Build it: `/develop model switching & model roles`
   - [x] Agent setModel, roles and the model_change context window
@@ -78,7 +78,7 @@ spec [/Use](../specs//Users/pk-pawan/Documents/programming-projects/pk/docs/spec
 ### 22. Cost tracking · in-progress
 Track tokens and cost per provider and model, per session and over time, all stored locally. `/cost` shows the breakdown.
 **Done when:** `/cost` shows tokens and cost per provider and model for this session; cached tokens are priced correctly; providers that report their own cost (like OpenRouter) use that figure; unknown prices show as unknown, never as zero.
-spec [/Use](../specs//Users/pk-pawan/Documents/programming-projects/pk/docs/specs/0021-cost-tracking.md)
+spec [0021](../specs/0021-cost-tracking.md)
 - [x] Design it (spec): `/architect cost tracking`
 - [x] Build it: `/develop cost tracking`
   - [x] Cost breakdown and session tallies
@@ -94,7 +94,7 @@ spec [/Use](../specs//Users/pk-pawan/Documents/programming-projects/pk/docs/spec
 Sign in with an existing paid subscription only where the provider officially allows third party tools, such as "Sign in with ChatGPT" for participating apps. Tokens go to the keychain. Consumer subscriptions restricted to a provider's own apps (such as Claude Free, Pro or Max) are never used.
 **Done when:** a ChatGPT subscriber signs in through the browser and uses pk without an API key; tokens refresh and are stored only in the keychain; any provider without official third party permission is not offered; the spec records each provider's terms as checked. (basis: OAuth for native apps with PKCE; each provider's published terms)
 Heads up: as of November 2026, OpenAI's developer docs describe using a ChatGPT plan in third party apps as a limited trial for approved partners, so pk must apply and be approved before this ships. Anthropic's Claude Code docs say third party apps may not offer Claude.ai login or route requests through Free, Pro or Max credentials. See [References](index.md#references).
-spec [/Use](../specs//Users/pk-pawan/Documents/programming-projects/pk/docs/specs/0029-subscription-sign-in.md)
+spec [0029](../specs/0029-subscription-sign-in.md)
 - [x] Design it (spec): `/architect subscription sign in`
 - [x] Build it: `/develop subscription sign in`
   - [x] Schemas and pure OAuth helpers
@@ -107,7 +107,7 @@ spec [/Use](../specs//Users/pk-pawan/Documents/programming-projects/pk/docs/spec
 ### 31. Gemini native adapter · in-progress
 A native Google Gemini adapter for features the OpenAI compatible endpoint does not expose well.
 **Done when:** Gemini models pass the same tool and loop tests as the other two styles, and pk-bench can compare them.
-spec [/Use](../specs//Users/pk-pawan/Documents/programming-projects/pk/docs/specs/0030-gemini-native-adapter.md)
+spec [0030](../specs/0030-gemini-native-adapter.md)
 - [x] Design it (spec): `/architect gemini native adapter`
 - [x] Build it: `/develop gemini native adapter`
   - [x] Schema change, request and stream mapping
