@@ -6,6 +6,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.3] - 2026-12-11
+
 ### Added
 
 - `pk reset` removes everything pk saved, so the next `pk` starts like a fresh install: every API key and sign in in your keychain, your settings (including the model you picked), chats, history, costs, logs and caches, and the current project's `.pk/settings.local.json`. It lists what it removes and asks you to type `yes`; `--yes` skips the question. `brew uninstall pk` removes only the binary, so run `pk reset` first when you want a clean slate. Homebrew now says so after installing.
