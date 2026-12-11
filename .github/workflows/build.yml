@@ -11,6 +11,7 @@ on:
     paths-ignore: &ignored
       - "install.sh"
       - "site/**"
+      - "demo-mp4/**"
       - "docs/**"
       - "**/*.md"
       - "LICENSE"

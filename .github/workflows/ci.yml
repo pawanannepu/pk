@@ -7,6 +7,7 @@ on:
     # docs/design.md are read by tests, so they still run it.
     paths-ignore: &ignored
       - "site/**"
+      - "demo-mp4/**"
       - "docs/specs/**"
       - "docs/scope/**"
       - "docs/reviews/**"

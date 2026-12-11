@@ -8,7 +8,7 @@ An open source terminal AI coding agent for macOS and Linux, shipped as one stan
 - **Framework**: one process modular monolith. Core packages emit one typed `AgentEvent` stream that `tui`, `headless` and tests read. UI is OpenTUI 0.9.7 with Solid 1.9 (exact pins, pre 1.0)
 - **Key dependencies**: Zod 4 (schemas), commander (CLI), official provider SDKs inside adapters only, Biome 2.6 (lint and format)
 - **Package manager**: Bun workspaces (`packages/*`, hoisted linker, committed `bun.lock`); `bun build --compile` makes `dist/pk-<os>-<arch>` for darwin arm64/x64 and linux x64/arm64 (glibc)
-- **Site**: `site/` is the static project page (`index.html`, `favicon.svg`, `fonts/`), with no build step
+- **Site**: `site/` is the static project page (`index.html`, `favicon.svg`, `fonts/`), with no build step. `demo-mp4/` holds the demo video and the README's looping preview of it (`pk-cli-preview.webp`)
 - Source of truth: [spec 0001](docs/specs/0001-stack-architecture/index.md)
 
 ## Build approach
@@ -62,7 +62,7 @@ Stored in `docs/specs/`: a folder `NNNN-title/` (`index.md`, `rationale.md`, `ve
 
 ## Tooling
 
-Configured in `biome.json` and `lefthook.yml`. Biome raises to error: `noExplicitAny`, `noNonNullAssertion`, `noDefaultExport`, `useImportType`, `noConsole` (except `packages/cli` and `scripts/`), plus the nursery rules `noFloatingPromises`, `noMisusedPromises` and `useExhaustiveSwitchCases` (nursery rules can change between Biome versions). Pre commit hook (lefthook, installed by the `prepare` script on `bun install`): Biome check with write on staged files (fixes are staged), then typecheck and the boundary check; skip once with `git commit --no-verify`. Workflows in `.github/workflows/`: `ci.yml` runs `check` on Ubuntu and macOS; `build.yml` builds and end to end tests every target on pushes to `main`; `release.yml` runs on `v*` tags (see Release); `pages.yml` publishes `site/` (with `install.sh`) when either changes. `ci` and `build` skip pushes that change only docs or the site (their `paths-ignore` lists).
+Configured in `biome.json` and `lefthook.yml`. Biome raises to error: `noExplicitAny`, `noNonNullAssertion`, `noDefaultExport`, `useImportType`, `noConsole` (except `packages/cli` and `scripts/`), plus the nursery rules `noFloatingPromises`, `noMisusedPromises` and `useExhaustiveSwitchCases` (nursery rules can change between Biome versions). Pre commit hook (lefthook, installed by the `prepare` script on `bun install`): Biome check with write on staged files (fixes are staged), then typecheck and the boundary check; skip once with `git commit --no-verify`. Workflows in `.github/workflows/`: `ci.yml` runs `check` on Ubuntu and macOS; `build.yml` builds and end to end tests every target on pushes to `main`; `release.yml` runs on `v*` tags (see Release); `pages.yml` publishes `site/` (with `install.sh`, and the demo video `demo-mp4/pk-cli.mp4` at `/demo/pk-cli.mp4`, which the README links to) when any of them changes. `ci` and `build` skip pushes that change only docs or the site (their `paths-ignore` lists).
 
 ## Git
 

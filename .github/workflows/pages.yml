@@ -1,6 +1,8 @@
 # Publishes the docs site (site/) and the installer to GitHub Pages:
 #   https://pawanannepu.github.io/pk/            the docs page
 #   https://pawanannepu.github.io/pk/install.sh  what `curl -fsSL ... | bash` runs
+#   https://pawanannepu.github.io/pk/demo/pk-cli.mp4  the full demo video the README links to
+#     (GitHub shows no player for an .mp4 in a repository, and serves its raw bytes as a download)
 # One time setup: repository Settings > Pages > Source: "GitHub Actions".
 name: pages
 
@@ -10,6 +12,7 @@ on:
     paths:
       - "site/**"
       - "install.sh"
+      - "demo-mp4/pk-cli.mp4"
       - ".github/workflows/pages.yml"
   workflow_dispatch:
 
@@ -32,6 +35,8 @@ jobs:
           mkdir -p _site
           cp -R site/. _site/
           cp install.sh _site/install.sh
+          mkdir -p _site/demo
+          cp demo-mp4/pk-cli.mp4 _site/demo/pk-cli.mp4
           touch _site/.nojekyll
           ls -la _site
       - uses: actions/configure-pages@v5
