@@ -53,6 +53,7 @@ Go through this list top to bottom, like a new user would. Tick each box when th
 - [x] A wrong looking key gets a clear message.
 - [x] `pk logout` (or `/logout`) removes the saved key. After that pk asks for a key again.
 - [ ] `pk reset` lists what it removes and asks you to type `yes`; anything else removes nothing. After `yes`, `brew uninstall pk` and `brew install pawanannepu/tap/pk`, pk opens on first run setup with no saved provider or model.
+- [ ] `/reset` lists what it removes and asks you to type `yes`; Esc removes nothing. After `yes`, pk restarts on first run setup with no saved provider, chats or costs.
 - [x] A key set in an environment variable (like `ANTHROPIC_API_KEY`) also works.
 - [x] If no keychain is available, pk says so and tells you to use the environment variable instead.
 - [x] The key never shows up in the chat, the logs (`--debug`), saved sessions, error messages or headless JSON.

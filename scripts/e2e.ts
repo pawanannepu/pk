@@ -12,6 +12,8 @@
  *    library goes to `<PK_HOME>/native/<id>/`, never `TMPDIR`, through a self exec (same PID), and
  *    pk fails closed on a folder it cannot trust.
  * 4. Permission modes (spec 0006 AC-15): `--mode`, Shift+Tab, skip all, the flag clash, the setting.
+ * 5. `/reset`: after `yes` pk removes its data and starts again on first run setup. The keychain tools
+ *    are stand ins on PATH, so the run never touches this machine's saved keys.
  * It also prints the binary size and startup time, which spec 0001 asks to record per target.
  */
 import { lstatSync, readdirSync, realpathSync, statSync } from "node:fs";
@@ -486,6 +488,102 @@ try {
 				out.lastIndexOf("\x1b[?25h") > out.lastIndexOf("\x1b[?25l"),
 			"pk: Ctrl+C closes the session and exits 130 with the terminal restored",
 			`exit ${exitCode}, tail ${JSON.stringify(out.slice(-300))}`,
+		);
+	}
+
+	// spec 0017 AC-4: /reset removes pk's data, then restarts the same process as a new install.
+	{
+		const c = await caseHome("reset");
+		await mkdir(c.home, { mode: 0o700 });
+		const project = join(scratch, "reset-project");
+		await mkdir(join(project, ".git"), { recursive: true });
+		await mkdir(join(project, ".pk"), { recursive: true });
+		const local = join(project, ".pk", "settings.local.json");
+		await Bun.write(local, "{}");
+		const settingsPath = join(c.home, "settings.json");
+		await Bun.write(
+			settingsPath,
+			JSON.stringify({ model: { main: "ollama/reset-model" } }),
+		);
+		const bin = join(scratch, "reset-bin");
+		const calls = join(scratch, "reset-keychain-calls");
+		await mkdir(bin);
+		for (const tool of ["security", "secret-tool"]) {
+			const path = join(bin, tool);
+			// Reads find nothing (exit 1); the macOS probe and deletes succeed.
+			await Bun.write(
+				path,
+				`#!/bin/sh\necho "$1" >> "${calls}"\ncase "$1" in list-keychains|delete-generic-password|clear) exit 0;; esac\nexit 1\n`,
+			);
+			await chmod(path, 0o755);
+		}
+		const env: Record<string, string> = {
+			TERM: "xterm-256color",
+			LANG: "en_US.UTF-8",
+			PK_HOME: c.home,
+			TMPDIR: writableTmp,
+			PATH: `${bin}:${process.env.PATH ?? ""}`,
+			PK_NO_UPDATE_CHECK: "1",
+		};
+		let raw = "";
+		const decoder = new TextDecoder();
+		const proc = Bun.spawn([binary, "--model", "ollama/reset-model"], {
+			cwd: project,
+			env,
+			terminal: {
+				cols: 140,
+				rows: 40,
+				data: (_t, data) => {
+					raw += decoder.decode(data, { stream: true });
+				},
+			},
+		});
+		const killer = setTimeout(() => proc.kill("SIGKILL"), 40_000);
+		const waitFor = async (needle: string, from = 0) => {
+			const until = Date.now() + 10_000;
+			while (Date.now() < until) {
+				if (raw.slice(from).replace(TERMINAL_ESCAPE, "").includes(needle))
+					return true;
+				await Bun.sleep(50);
+			}
+			return false;
+		};
+		const up = await waitFor("ask pk anything");
+		await Bun.sleep(300);
+		proc.terminal?.write("/reset\r");
+		const asked = await waitFor("Type yes to erase");
+		await Bun.sleep(300);
+		const from = raw.length;
+		proc.terminal?.write("yes\r");
+		const removed = await waitFor("starts like a fresh install", from);
+		const fresh = await waitFor("Set up which provider?", from);
+		const gone =
+			!(await Bun.file(settingsPath).exists()) &&
+			!(await Bun.file(local).exists());
+		const deleted = (await Bun.file(calls).text()).match(
+			/delete-generic-password|clear|lookup/,
+		);
+		// The new screen reads keys: Esc skips setup, then Ctrl+C quits.
+		const at = raw.length;
+		proc.terminal?.write("\x1b");
+		const typed = await waitFor("Setup skipped", at);
+		proc.terminal?.write("\x03");
+		const exitCode = await proc.exited;
+		clearTimeout(killer);
+		await Bun.sleep(100);
+		proc.terminal?.close();
+		check(
+			up &&
+				asked &&
+				removed &&
+				fresh &&
+				gone &&
+				deleted !== null &&
+				typed &&
+				exitCode === 130 &&
+				raw.lastIndexOf("\x1b[?1049l") > raw.lastIndexOf("\x1b[?1049h"),
+			"/reset: removes pk's data, restarts on first run setup, and the new screen takes keys",
+			`up ${up}, asked ${asked}, removed ${removed}, fresh ${fresh}, files gone ${gone}, keychain ${deleted !== null}, typed ${typed}, exit ${exitCode}, tail ${JSON.stringify(raw.slice(-300))}`,
 		);
 	}
 

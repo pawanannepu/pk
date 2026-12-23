@@ -30,6 +30,7 @@ spec [0017](../specs/0017-login-keychain.md) · code in packages/cli/src/keychai
   - [x] The keychain lookup in resolveApiKey, the KeyStore for macOS and Linux with a fake runner, key validation, tests (AC-1 to AC-3, AC-6)
   - [x] pk login and logout, the TUI secret field with /login and /logout, cache and redaction wiring, tests (AC-4, AC-5, AC-7, AC-8)
   - [x] pk reset removes every saved key with pk's settings and data, tests (AC-4 amendment, v1.0.3)
+  - [x] /reset does the same from the screen and restarts pk, unit and end to end tests (AC-4 amendment, 2026-12-24)
 - [ ] Verify it: `/check verify login & keychain storage`
 - [ ] Test it: `/test login & keychain storage`
 - [ ] Review it (fresh model): `/check review login & keychain storage`

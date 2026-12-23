@@ -28,6 +28,12 @@ export type { LiveModel } from "@pk/schema";
 export const MODEL_CACHE_MS = 6 * 60 * 60 * 1000;
 /** How long one `/models` request may take. */
 export const MODEL_FETCH_TIMEOUT_MS = 8_000;
+/**
+ * The most output pk asks for on the word of a provider's live list. Some lists give nearly the whole
+ * context window as the output limit (943,718 tokens), and OpenRouter refuses a request whose
+ * `max_tokens` the account could not pay for in full. `maxOutput` in settings can go higher.
+ */
+export const MAX_LIVE_OUTPUT = 64_000;
 /** OpenRouter's public model list: no key needed, and it prices models of every major vendor. */
 export const OPENROUTER_MODELS_URL = "https://openrouter.ai/api/v1/models";
 /** The pseudo provider the public price list is cached under. */
@@ -145,7 +151,10 @@ export function publicWindow(
 	return index.windows.get(`${vendor}/${normalizeModelId(ref.model)}`);
 }
 
-/** A live model as a settings style override, for `modelInfo`; `window` fills a missing window. Pure. */
+/**
+ * A live model as a settings style override, for `modelInfo`; `window` fills a missing window and
+ * the output limit is held to `MAX_LIVE_OUTPUT`. Pure.
+ */
 export function overrideOf(
 	model: LiveModel,
 	prices: ModelPrices | undefined,
@@ -155,7 +164,9 @@ export function overrideOf(
 	const contextWindow = model.contextWindow ?? window;
 	return {
 		...(contextWindow === undefined ? {} : { contextWindow }),
-		...(model.maxOutput === undefined ? {} : { maxOutput: model.maxOutput }),
+		...(model.maxOutput === undefined
+			? {}
+			: { maxOutput: Math.min(model.maxOutput, MAX_LIVE_OUTPUT) }),
 		...(model.tools === undefined ? {} : { tools: model.tools }),
 		...(model.images === undefined ? {} : { images: model.images }),
 		...(price === undefined ? {} : { prices: price }),

@@ -32,7 +32,7 @@ Root `## Rules` apply here. In addition:
 
 - Module level code must stay free of side effects: `ensureNativeHome()` must run first in any handler that loads `@pk/tui`, before the logger, the process guard, or any stdio.
 - In the compiled binary, interactive paths self exec (`process.execve`) with a private `BUN_TMPDIR`; read spec 0001 _Process behavior_ before touching `native-home.ts` or `process-guard.ts`.
-- `pk reset` deletes whole `paths()` folders and every keychain entry pk knows. Keep `isRemovableDataDir` in front of any removal (it refuses the home folder and folders that hold it), and keep the `yes` prompt: a broad `PK_HOME` or `XDG_*` value must never cost someone their home folder.
+- `pk reset` deletes whole `paths()` folders and every keychain entry pk knows. Keep `isRemovableDataDir` in front of any removal (it refuses the home folder and folders that hold it), and keep the `yes` prompt: a broad `PK_HOME` or `XDG_*` value must never cost someone their home folder. `/reset` runs the same removal after the screen closes, then `restartPk` (`src/restart.ts`) replaces the process; nothing may write or log between the two. Never try either against your real keychain: put a stand in `security` first on `PATH`, as `scripts/e2e.ts` does.
 
 ## Related specs
 

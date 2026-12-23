@@ -168,6 +168,7 @@ Type `/` in the input to see every command, including your own.
 | `/init`                          | Have pk write a `PK.md` for this project                                    |
 | `/setup`                         | Set up a provider, its API key and the main model                           |
 | `/login`, `/logout`              | Save or remove a provider's API key                                         |
+| `/reset`                         | Erase pk's keys, settings, chats and costs, and start like a new install    |
 | `/mcp`                           | Show the status of your MCP servers                                         |
 | `/hooks`                         | List hooks, and trust this project's hooks                                  |
 | `/help`                          | List every command                                                          |
@@ -429,6 +430,8 @@ pk reset
 ```
 
 `pk reset` lists what it removes and asks you to type `yes`. It removes every key and sign-in that pk saved in your keychain, pk's data folders, and the current project's `.pk/settings.local.json`. To skip the question, for example in a script, add `--yes`. Keys you set as environment variables, such as `OPENROUTER_API_KEY`, stay in your shell profile, and `pk reset` names any that are still set.
+
+Inside pk, `/reset` removes the same things after you type `yes`, then restarts pk on first-run setup.
 
 ## Development
 

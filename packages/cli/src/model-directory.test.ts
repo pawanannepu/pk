@@ -1,8 +1,9 @@
 import { describe, expect, test } from "bun:test";
-import type { ProviderSettings } from "@pk/schema";
+import type { ProviderSettings, Settings } from "@pk/schema";
 import {
 	createModelDirectory,
 	listRequest,
+	MAX_LIVE_OUTPUT,
 	MODEL_CACHE_MS,
 	normalizeModelId,
 	OPENROUTER_MODELS_URL,
@@ -66,11 +67,12 @@ const directory = (opts: {
 	fetch: (url: string) => Response | Promise<Response>;
 	files?: Map<string, string>;
 	now?: () => number;
+	settings?: Settings;
 }) => {
 	const files = opts.files ?? new Map<string, string>();
 	const urls: string[] = [];
 	const dir = createModelDirectory({
-		settings: {},
+		settings: opts.settings ?? {},
 		providers: PROVIDERS,
 		keyFor: (p) =>
 			p === "openrouter" || p === "openai" ? "sk-test" : undefined,
@@ -250,6 +252,38 @@ describe("the live directory", () => {
 		const list = await t.dir.list("openai");
 		expect(list.error).toBe("the API key was refused");
 		expect(list.models.map((m) => m.ref.model)).toEqual(["cached-model"]);
+	});
+
+	test("a huge listed output limit is capped, and settings can raise it", async () => {
+		const body = {
+			data: [
+				{
+					id: "~google/gemini-neon-latest",
+					context_length: 1_048_576,
+					top_provider: { max_completion_tokens: 943_718 },
+				},
+				{ id: "small/model", top_provider: { max_completion_tokens: 4_096 } },
+			],
+		};
+		const ref = { provider: "openrouter", model: "~google/gemini-neon-latest" };
+		const t = directory({ fetch: () => json(body) });
+		await t.dir.list("openrouter");
+		expect(t.dir.infoFor(ref).maxOutput).toBe(MAX_LIVE_OUTPUT);
+		expect(t.dir.infoFor(ref).contextWindow).toBe(1_048_576);
+		expect(
+			t.dir.infoFor({ provider: "openrouter", model: "small/model" }).maxOutput,
+		).toBe(4_096);
+
+		const raised = directory({
+			fetch: () => json(body),
+			settings: {
+				models: {
+					"openrouter/~google/gemini-neon-latest": { maxOutput: 200_000 },
+				},
+			},
+		});
+		await raised.dir.list("openrouter");
+		expect(raised.dir.infoFor(ref).maxOutput).toBe(200_000);
 	});
 
 	test("the built in catalog and settings still win", () => {

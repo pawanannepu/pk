@@ -79,7 +79,8 @@ import { gatherContext, type RunGit } from "./project-context.ts";
 import { promptVersionFrom } from "./prompt-version.ts";
 import { BUILTIN_PROVIDERS } from "./providers.ts";
 import { PK_RELEASE_REPO } from "./release.ts";
-import { runReset } from "./reset.ts";
+import { type ResetInput, resetCommand, runReset } from "./reset.ts";
+import { realRestartDeps, restartPk } from "./restart.ts";
 import type { SandboxProbe } from "./sandbox-setup.ts";
 import { readLine, readSecret, runTool } from "./secret-input.ts";
 import {
@@ -473,6 +474,13 @@ export async function main(
 			}
 			let session: AgentSession | undefined;
 			let mcp: McpServers | undefined;
+			// Set by /reset once you confirm: what to remove after the screen has closed.
+			let reset:
+				| {
+						readonly targets: ResetTargets;
+						readonly flush: () => Promise<void>;
+				  }
+				| undefined;
 			const ran = await runScreen("tui", async (tui, hooks, log) => {
 				const home = homedir();
 				const projectRoot = realpathSync(
@@ -695,7 +703,9 @@ export async function main(
 					now: () => new Date(),
 					logger: log,
 				});
-				return tui.startTui({
+				const targets = resetTargets(settings, projectRoot, home, io.env);
+				let closeScreen = (): void => {};
+				const screen = await tui.startTui({
 					history,
 					workspace: createWorkspace({
 						root: projectRoot,
@@ -779,6 +789,16 @@ export async function main(
 							infoFor: (ref) => directory.infoFor(ref),
 							directory,
 						}),
+						resetCommand({
+							...targets,
+							start: () => {
+								reset = {
+									targets,
+									flush: async () => writer?.flush(),
+								};
+								closeScreen();
+							},
+						}),
 						hookSetup.command,
 						mcpCommand(mcp),
 						imageCommand({
@@ -827,11 +847,30 @@ export async function main(
 							.then(hooks.onQuit),
 					onSuspend: hooks.onSuspend,
 				});
+				closeScreen = () => void screen.destroy();
+				return screen;
 			});
-			// The screen closed on its own (session_ended): close the session and exit 0.
+			// The screen closed without a signal (/reset): close the session and exit 0.
 			if (session !== undefined) await closeWithin(session);
 			await mcp?.close();
 			if (ran) log().info("tui done", { reason: ran.result.reason });
+			if (ran === undefined || reset === undefined) return;
+			// Nothing may write (or log) from here on: it would bring a removed folder back.
+			await reset.flush();
+			exitCode = await runReset({
+				...reset.targets,
+				yes: true,
+				interactive: false,
+				io: {
+					out: (text) => io.stdout.write(text),
+					err: (text) => io.stderr.write(text),
+					ask: async () => undefined,
+				},
+			});
+			// After a failure pk stops here, so its messages stay on the terminal.
+			if (exitCode === EXIT.success && !restartPk(realRestartDeps())) {
+				io.stdout.write("Run pk to start again.\n");
+			}
 		});
 
 	program
@@ -1020,23 +1059,10 @@ export async function main(
 				true,
 				silentLogger,
 			);
-			const dirs = paths();
 			exitCode = await runReset({
-				settings,
-				store: createKeyStore(process.platform, runTool),
-				dirs: [dirs.config, dirs.state, dirs.cache],
-				...(projectRoot === home
-					? {}
-					: {
-							projectLocal: join(projectRoot, ".pk", "settings.local.json"),
-						}),
-				home,
+				...resetTargets(settings, projectRoot, home, io.env),
 				yes: options.yes === true,
 				interactive: process.stdin.isTTY === true,
-				subscriptions: SUBSCRIPTION_PROVIDERS.map((p) => p.id),
-				getEnv: (name) => io.env[name],
-				exists: existsSync,
-				remove: (path) => rm(path, { recursive: true, force: true }),
 				io: {
 					out: (text) => io.stdout.write(text),
 					err: (text) => io.stderr.write(text),
@@ -1158,6 +1184,32 @@ function refuseWithoutTerminal(io: Io): boolean {
 /** The user settings file, named in setup error messages. */
 function userSettingsPath(): string {
 	return join(paths().config, "settings.json");
+}
+
+/** What `pk reset` and `/reset` remove, and how, without the question. */
+type ResetTargets = Omit<ResetInput, "yes" | "interactive" | "io">;
+
+/** The real reset targets: the keychain, pk's data folders and the project's local settings. */
+function resetTargets(
+	settings: Settings,
+	projectRoot: string,
+	home: string,
+	env: Io["env"],
+): ResetTargets {
+	const dirs = paths();
+	return {
+		settings,
+		store: createKeyStore(process.platform, runTool),
+		dirs: [dirs.config, dirs.state, dirs.cache],
+		...(projectRoot === home
+			? {}
+			: { projectLocal: join(projectRoot, ".pk", "settings.local.json") }),
+		home,
+		subscriptions: SUBSCRIPTION_PROVIDERS.map((p) => p.id),
+		getEnv: (name) => env[name],
+		exists: existsSync,
+		remove: (path) => rm(path, { recursive: true, force: true }),
+	};
 }
 
 /** Loads merged settings for a screen and logs their warnings. */

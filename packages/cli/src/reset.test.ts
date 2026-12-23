@@ -1,9 +1,11 @@
 import { describe, expect, test } from "bun:test";
 import type { KeyLookupResult } from "@pk/provider";
+import type { CommandContext } from "@pk/tui";
 import type { KeyStore, StoreStatus } from "./keychain.ts";
 import {
 	isRemovableDataDir,
 	type ResetInput,
+	resetCommand,
 	runReset,
 	tildePath,
 } from "./reset.ts";
@@ -139,6 +141,103 @@ describe("pk reset", () => {
 		expect(h.out.join("")).toContain(
 			"Still set in your environment, so pk keeps using them: OPENROUTER_API_KEY.",
 		);
+	});
+});
+
+/** Runs `/reset` with `answers` typed in turn; `running` is read at each check. */
+async function slashReset(opts: {
+	readonly answer?: string;
+	readonly running?: readonly boolean[];
+	readonly dir?: string;
+	readonly env?: Readonly<Record<string, string>>;
+}) {
+	const notices: string[] = [];
+	const printed: string[] = [];
+	const asked: string[] = [];
+	const running = [...(opts.running ?? [])];
+	let started = 0;
+	const dir = opts.dir ?? `${HOME}/.pk`;
+	const ctx: CommandContext = {
+		print: (title, lines) => printed.push(title, ...lines),
+		notice: (level, text) => notices.push(`${level}: ${text}`),
+		submit: () => {},
+		quit: () => {},
+		pick: async () => undefined,
+		secret: async () => undefined,
+		ask: async (title) => {
+			asked.push(title);
+			return opts.answer;
+		},
+		effort: async () => undefined,
+		running: () => running.shift() ?? false,
+		session: {
+			events: (async function* () {})(),
+			submit: () => {},
+			respond: () => {},
+			interrupt: () => {},
+			setMode: () => {},
+			mode: "normal",
+		},
+		info: {
+			version: "0",
+			projectRoot: "/p",
+			home: HOME,
+			model: { provider: "anthropic", model: "m" },
+			mode: "normal",
+			skipAllAvailable: false,
+		},
+	};
+	await resetCommand({
+		settings: {},
+		dirs: [dir],
+		home: HOME,
+		projectLocal: "/p/.pk/settings.local.json",
+		exists: () => true,
+		getEnv: (name) => opts.env?.[name],
+		start: () => {
+			started += 1;
+		},
+	}).run("", ctx);
+	return { notices, printed: printed.join("\n"), asked, started };
+}
+
+describe("/reset on the screen", () => {
+	test("lists what goes, and yes starts the reset", async () => {
+		const r = await slashReset({
+			answer: " YES ",
+			env: { OPENROUTER_API_KEY: "sk-x" },
+		});
+		expect(r.started).toBe(1);
+		expect(r.printed).toContain("every API key and sign in");
+		expect(r.printed).toContain("~/.pk (settings, chats");
+		expect(r.printed).toContain("/p/.pk/settings.local.json");
+		expect(r.printed).toContain("Still set in your environment");
+		expect(r.printed).toContain("OPENROUTER_API_KEY");
+		expect(r.printed).not.toContain("sk-x");
+	});
+
+	test("Esc or anything but yes removes nothing", async () => {
+		for (const answer of [undefined, "", "y", "no"]) {
+			const r = await slashReset(answer === undefined ? {} : { answer });
+			expect(r.started).toBe(0);
+			expect(r.notices).toEqual(["info: Nothing was removed."]);
+		}
+	});
+
+	test("is refused while a turn runs, before and after the question", async () => {
+		const before = await slashReset({ answer: "yes", running: [true] });
+		expect(before.asked).toEqual([]);
+		expect(before.started).toBe(0);
+		const after = await slashReset({ answer: "yes", running: [false, true] });
+		expect(after.started).toBe(0);
+		expect(after.notices[0]).toContain("before /reset");
+	});
+
+	test("refuses a data folder that holds the home folder, without asking", async () => {
+		const r = await slashReset({ answer: "yes", dir: "/Users" });
+		expect(r.asked).toEqual([]);
+		expect(r.started).toBe(0);
+		expect(r.notices[0]).toContain("will not remove");
 	});
 });
 

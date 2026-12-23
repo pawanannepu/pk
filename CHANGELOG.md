@@ -6,6 +6,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `/reset` does what `pk reset` does without leaving pk. It lists what it removes (saved keys, settings, chats, history, costs, memory notes, your own commands, logs and caches) and asks you to type `yes`. pk then restarts on first run setup, like a new install.
+
+### Fixed
+
+- OpenRouter no longer refuses a short message with "requires more credits, or fewer max_tokens" when the account still has credit. Some models list almost their whole context window as the output limit (over 900,000 tokens), and pk asked for all of it on every request. pk now asks for at most 64,000 output tokens when the limit comes from a provider's model list; set `maxOutput` under `models` in your settings to change it for a model.
+
 ## [1.0.3] - 2026-12-11
 
 ### Added

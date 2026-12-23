@@ -1,5 +1,6 @@
 import { isAbsolute, normalize, sep } from "node:path";
 import type { ProviderId, Settings } from "@pk/schema";
+import type { SlashCommand } from "@pk/tui";
 import { keyEnvNames } from "./command-env.ts";
 import type { KeyStore } from "./keychain.ts";
 import { type LoginExit, loginProviders, unavailableText } from "./login.ts";
@@ -53,6 +54,119 @@ export function isRemovableDataDir(dir: string, home: string): boolean {
 	return !h.startsWith(`${d}${sep}`);
 }
 
+/** What a reset would remove, worked out before anything is asked or touched. */
+export interface ResetPlan {
+	/** Why nothing may be removed: a data folder is the home folder or holds it. */
+	readonly refusal?: string;
+	/** pk's data folders that exist. */
+	readonly folders: readonly string[];
+	/** The project's local settings file, when it exists. */
+	readonly local?: string;
+	/** One line per thing removed, for the question. */
+	readonly lines: readonly string[];
+}
+
+/** Works out the plan `pk reset` and `/reset` show and carry out. Removes nothing. */
+export function resetPlan(
+	input: Pick<ResetInput, "dirs" | "home" | "projectLocal" | "exists">,
+): ResetPlan {
+	const { home } = input;
+	const dirs = [...new Set(input.dirs.map((d) => normalize(d)))];
+	const unsafe = dirs.filter((d) => !isRemovableDataDir(d, home));
+	if (unsafe.length > 0) {
+		return {
+			refusal: `will not remove ${unsafe.map((d) => tildePath(d, home)).join(", ")}: it is your home folder or holds it. Check PK_HOME and the XDG_* variables.`,
+			folders: [],
+			lines: [],
+		};
+	}
+	const folders = dirs.filter((d) => input.exists(d));
+	const local =
+		input.projectLocal !== undefined && input.exists(input.projectLocal)
+			? input.projectLocal
+			: undefined;
+	return {
+		folders,
+		...(local === undefined ? {} : { local }),
+		lines: [
+			"every API key and sign in pk saved in your keychain",
+			...folders.map(
+				(d) =>
+					`${tildePath(d, home)} (settings, chats, history, costs, memory notes, your own commands, logs and caches)`,
+			),
+			...(local === undefined
+				? []
+				: [`${tildePath(local, home)} (this project's model choice)`]),
+		],
+	};
+}
+
+/** The line naming keys set in the environment, which a reset cannot remove, or `undefined`. */
+export function envKeysText(
+	input: Pick<ResetInput, "settings" | "getEnv">,
+): string | undefined {
+	const names = keyEnvNames(input.settings, BUILTIN_PROVIDERS).filter(
+		(name) => (input.getEnv(name) ?? "") !== "",
+	);
+	return names.length === 0
+		? undefined
+		: `Still set in your environment, so pk keeps using them: ${names.join(", ")}. Remove them from your shell profile to forget them too.`;
+}
+
+/** What `/reset` needs from the composition root. */
+export interface ResetCommandDeps
+	extends Pick<
+		ResetInput,
+		"settings" | "dirs" | "home" | "projectLocal" | "exists" | "getEnv"
+	> {
+	/** Closes the screen; `cli` then runs the reset and starts pk again. */
+	readonly start: () => void;
+}
+
+/**
+ * `/reset` (spec 0017 AC-4): shows what `pk reset` removes and asks for `yes`. It removes nothing
+ * itself: the settings, keys and session live in this process, so the screen closes first and a new
+ * pk starts after the removal.
+ */
+export function resetCommand(deps: ResetCommandDeps): SlashCommand {
+	return {
+		name: "reset",
+		description:
+			"erase pk's keys, settings, chats and costs, and start like a new install",
+		source: "pk",
+		async run(_args, ctx) {
+			const busy = (): boolean => {
+				if (!ctx.running()) return false;
+				ctx.notice(
+					"warning",
+					"Wait for the current turn to finish, or press Esc, before /reset.",
+				);
+				return true;
+			};
+			if (busy()) return;
+			const plan = resetPlan(deps);
+			if (plan.refusal !== undefined) {
+				ctx.notice("warning", `pk ${plan.refusal}`);
+				return;
+			}
+			const env = envKeysText(deps);
+			ctx.print("RESET REMOVES", [
+				...plan.lines,
+				...(env === undefined ? [] : ["", env]),
+				"",
+				"This cannot be undone. Your project's own files are not touched.",
+			]);
+			const answer = await ctx.ask("Type yes to erase it all and restart pk");
+			if (answer?.trim().toLowerCase() !== "yes") {
+				ctx.notice("info", "Nothing was removed.");
+				return;
+			}
+			if (busy()) return;
+			deps.start();
+		},
+	};
+}
+
 /**
  * `pk reset`: removes every API key and sign in pk saved in the OS keychain, pk's settings, chats,
  * history, costs, logs and caches, and this project's `.pk/settings.local.json`, so the next `pk`
@@ -61,32 +175,14 @@ export function isRemovableDataDir(dir: string, home: string): boolean {
  */
 export async function runReset(input: ResetInput): Promise<LoginExit> {
 	const { io, home } = input;
-	const dirs = [...new Set(input.dirs.map((d) => normalize(d)))];
-	const unsafe = dirs.filter((d) => !isRemovableDataDir(d, home));
-	if (unsafe.length > 0) {
-		io.err(
-			`pk: will not remove ${unsafe.map((d) => tildePath(d, home)).join(", ")}: it is your home folder or holds it. Check PK_HOME and the XDG_* variables.\n`,
-		);
+	const plan = resetPlan(input);
+	if (plan.refusal !== undefined) {
+		io.err(`pk: ${plan.refusal}\n`);
 		return 1;
 	}
-	const folders = dirs.filter((d) => input.exists(d));
-	const local =
-		input.projectLocal !== undefined && input.exists(input.projectLocal)
-			? input.projectLocal
-			: undefined;
+	const { folders, local } = plan;
 	io.out(
-		[
-			"pk reset removes:",
-			"  - every API key and sign in pk saved in your keychain",
-			...folders.map(
-				(d) =>
-					`  - ${tildePath(d, home)} (settings, chats, history, costs, logs and caches)`,
-			),
-			...(local === undefined
-				? []
-				: [`  - ${tildePath(local, home)} (this project's model choice)`]),
-			"",
-		].join("\n"),
+		["pk reset removes:", ...plan.lines.map((l) => `  - ${l}`), ""].join("\n"),
 	);
 	if (!input.yes) {
 		if (!input.interactive) {
@@ -139,14 +235,8 @@ export async function runReset(input: ResetInput): Promise<LoginExit> {
 	}
 
 	// Keys in the environment are outside pk's reach: say which ones pk would still use.
-	const envKeys = keyEnvNames(input.settings, BUILTIN_PROVIDERS).filter(
-		(name) => (input.getEnv(name) ?? "") !== "",
-	);
-	if (envKeys.length > 0) {
-		io.out(
-			`Still set in your environment, so pk keeps using them: ${envKeys.join(", ")}. Remove them from your shell profile to forget them too.\n`,
-		);
-	}
+	const envKeys = envKeysText(input);
+	if (envKeys !== undefined) io.out(`${envKeys}\n`);
 	io.out(
 		failed
 			? "pk reset did not finish; see the messages above.\n"
