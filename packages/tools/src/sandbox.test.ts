@@ -84,6 +84,11 @@ describe("policy to argv (AC-2, AC-3)", () => {
 	test("blocked output is recognized", () => {
 		expect(looksBlocked("touch: x: Operation not permitted")).toBe(true);
 		expect(looksBlocked("curl: (6) Could not resolve host: a.b")).toBe(true);
+		for (const words of ["Couldn't", "Could not"]) {
+			expect(
+				looksBlocked(`curl: (7) Failed to connect: ${words} connect to server`),
+			).toBe(true);
+		}
 		expect(looksBlocked("error TS2304: Cannot find name")).toBe(false);
 	});
 });

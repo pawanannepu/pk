@@ -89,7 +89,8 @@ const BLOCKED = [
 	/operation not permitted/i,
 	/read-only file system/i,
 	/could not resolve host/i,
-	/couldn't connect to server/i,
+	// curl 8.14 and later say "Could not"; older ones say "Couldn't".
+	/could(?:n't| not) connect to server/i,
 	/network is unreachable/i,
 	/temporary failure in name resolution/i,
 	/getaddrinfo|ENOTFOUND|EAI_AGAIN|ENETUNREACH/,
