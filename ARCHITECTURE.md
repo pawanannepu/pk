@@ -11,6 +11,7 @@ This file explains how the code works in simple words. For the full design decis
 - [5. Flow of the whole app](#5-flow-of-the-whole-app)
 - [6. Where data is stored](#6-where-data-is-stored)
 - [7. One feature, step by step: editing a file](#7-one-feature-step-by-step-editing-a-file)
+- [8. AI providers: 3 adapters, 11 providers](#8-ai-providers-3-adapters-11-providers)
 
 ## 1. The big idea
 
@@ -129,26 +130,26 @@ Three rules keep the parts separate. [check-boundaries.ts](scripts/check-boundar
 sequenceDiagram
     actor You
     participant Screen as tui
-    participant Loop as agent
+    participant Agent as agent
     participant AI as provider
     participant Perm as permissions
     participant Tool as tools
 
     You->>Screen: type a prompt
-    Screen->>Loop: submit(text)
+    Screen->>Agent: submit(text)
     loop until the model asks for no more tools
-        Loop->>AI: conversation and tool list
-        AI-->>Loop: reply, piece by piece
-        Loop-->>Screen: text events
+        Agent->>AI: conversation and tool list
+        AI-->>Agent: reply, piece by piece
+        Agent-->>Screen: text events
         opt the reply has tool calls
-            Loop->>Perm: may this run?
-            Perm-->>Loop: allow, ask, review or block
-            Loop->>Tool: run it (if allowed)
-            Tool-->>Loop: result
-            Loop-->>Screen: tool result event
+            Agent->>Perm: may this run?
+            Perm-->>Agent: allow, ask, review or block
+            Agent->>Tool: run it (if allowed)
+            Tool-->>Agent: result
+            Agent-->>Screen: tool result event
         end
     end
-    Loop-->>Screen: turn_end event
+    Agent-->>Screen: turn_end event
 ```
 
 The same flow in words:
@@ -209,3 +210,45 @@ For step 3, the answer depends on the permission mode:
 A deny rule in the settings always wins, in every mode. An edit outside the project, or to a protected path like `.git/`, gets more care: `normal` and `accept_edits` ask you, and `auto` asks a second AI check to approve it. With `pk -p` nobody is there to answer, so anything that must be asked is denied.
 
 Every other tool follows the same path. Only the middle part, the tool's own work, is different.
+
+## 8. AI providers: 3 adapters, 11 providers
+
+A **provider** is a service that runs AI models, such as OpenAI or Groq. An **adapter** is the code that speaks one API format.
+
+pk knows 11 providers but needs only 3 adapters, because 9 of the providers accept the same API format, the one OpenAI made popular. For those 9, only the web address and the API key change.
+
+| Adapter                                            | API format           | Providers                                                                     |
+| -------------------------------------------------- | -------------------- | ----------------------------------------------------------------------------- |
+| [provider-openai](packages/provider-openai/)       | `openai_chat`        | OpenAI, xAI, Mistral, DeepSeek, OpenRouter, Groq, Together, Ollama, LM Studio |
+| [provider-anthropic](packages/provider-anthropic/) | `anthropic_messages` | Anthropic                                                                     |
+| [provider-gemini](packages/provider-gemini/)       | `gemini`             | Gemini                                                                        |
+
+Ollama and LM Studio run on your own computer, so they need no API key. The other 9 need one.
+
+```mermaid
+flowchart LR
+    agent["agent<br/>the main loop"] --> wrap["retry and timeouts"]
+    wrap --> openai["provider-openai"]
+    wrap --> anthropic["provider-anthropic"]
+    wrap --> gemini["provider-gemini"]
+    openai --> nine["9 providers"]
+    anthropic --> claude["Anthropic"]
+    gemini --> google["Gemini"]
+```
+
+How pk picks one, for a model named `groq/<model>`:
+
+1. The part before the first `/` is the provider: `groq`.
+2. `providerFor()` in [providers.ts](packages/cli/src/providers.ts) looks for `groq` in your settings, then in the built in list in [catalog.ts](packages/provider/src/catalog.ts). It finds the API format, the web address and the name of the key.
+3. The API format decides the adapter. Here it is `openai_chat`, so pk uses `provider-openai`.
+4. pk wraps the adapter with timeouts and retries, so all providers handle a slow or failed call in the same way.
+
+Every adapter does the same three jobs:
+
+1. **Request:** change pk's conversation and tool list into the vendor's format (`request.ts`).
+2. **Reply:** change the vendor's stream into pk's own events, such as `text_delta` and `tool_call_start` (`stream-map.ts`).
+3. **Errors:** change the vendor's errors into pk's own error codes, such as `provider.rate_limited` (`errors.ts`).
+
+So the main loop works the same with every provider.
+
+To add another service that uses one of these 3 formats, you only add it under `providers` in your own settings file. New code is needed only for a new API format.
