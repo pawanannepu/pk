@@ -3,6 +3,8 @@ name: ci
 
 on:
   push:
+    # Every branch, but no tags: release.yml runs the same check on all four targets for a v* tag.
+    branches: ["**"]
     # Skipped when a push changes only files that bun run check never reads. install.sh and
     # docs/design.md are read by tests, so they still run it.
     paths-ignore: &ignored
